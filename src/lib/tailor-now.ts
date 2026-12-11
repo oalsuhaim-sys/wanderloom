@@ -94,6 +94,8 @@ export type PublicTailorPlan = {
   pendingDays: number[];
   receiptSubmitted: boolean;
   lastError: string | null;
+  /** The trip's last day has passed: the plan's days are hidden (like the expert itinerary). */
+  finished: boolean;
 };
 
 export type TailorDestinationCity = {
@@ -180,3 +182,13 @@ export const TAILOR_INTERESTS = [
 ] as const;
 
 export const TAILOR_FOOD = ['halal', 'seafood', 'vegetarian', 'flexible'] as const;
+
+/** Last day of the trip as YYYY-MM-DD, or null when the plan has no start date. */
+export function tailorTripEndDate(startDate: string | null | undefined, daysTotal: number): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec((startDate ?? '').trim());
+  if (!m) return null;
+  const start = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(start)) return null;
+  const end = new Date(start + (Math.max(1, Math.trunc(daysTotal)) - 1) * 86_400_000);
+  return end.toISOString().slice(0, 10);
+}

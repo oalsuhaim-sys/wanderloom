@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, MessageCircle, Receipt, RefreshCw } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Loader2, MessageCircle, Receipt, RefreshCw, Wand2 } from 'lucide-react';
 
 import { getClientAccessToken } from '@/lib/crm-session-token';
 import { formatWhatsAppPhone } from '@/lib/crm-lead-actions';
+import { isTripFinished } from '@/lib/client-portal-trip-phase';
+import { tailorTripEndDate } from '@/lib/tailor-now';
 
 type CrmPlan = {
   id: string;
@@ -135,6 +137,36 @@ export default function TailorNowCrmClient() {
     }
   };
 
+  /** «إعادة التفصيل»: clears the generated days and tailors them again with the current engine. */
+  const regenerate = async (plan: CrmPlan) => {
+    const scope = plan.paidAt ? 'كل الأيام' : 'اليوم الأول';
+    if (!window.confirm(`إعادة تفصيل ${scope} لخطة ${plan.fullName}؟ سيتغيّر ما يظهر للعميل على نفس الرابط.`)) return;
+    setBusy((b) => ({ ...b, [plan.id]: 'نعيد التفصيل…' }));
+    try {
+      const token = await getClientAccessToken();
+      const res = await fetch(`/api/crm/tailor-now/${plan.id}/regenerate`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!json.ok) {
+        setError(json.error === 'trip_finished' ? 'انتهت الرحلة — لا يمكن إعادة تفصيلها.' : 'تعذّرت إعادة التفصيل.');
+        return;
+      }
+      setPlans((list) => list.map((p) => (p.id === plan.id ? { ...p, daysBuilt: 0, lastError: null } : p)));
+      await buildDays(plan);
+    } catch {
+      setError('تعذّرت إعادة التفصيل.');
+    } finally {
+      setBusy((b) => {
+        const next = { ...b };
+        delete next[plan.id];
+        return next;
+      });
+      void reload();
+    }
+  };
+
   const waLink = (plan: CrmPlan) => {
     const first = plan.fullName.split(/\s+/)[0] ?? '';
     const text =
@@ -205,6 +237,7 @@ export default function TailorNowCrmClient() {
             const st = STATUS[plan.status] ?? STATUS.preview!;
             const unlocked = Boolean(plan.paidAt);
             const working = busy[plan.id];
+            const finished = isTripFinished(tailorTripEndDate(plan.startDate, plan.daysTotal));
             return (
               <li key={plan.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-white/5 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -230,6 +263,7 @@ export default function TailorNowCrmClient() {
                   </div>
                 </div>
                 {plan.lastError ? <p className="mt-2 text-xs font-bold text-red-700">آخر خطأ في التفصيل: {plan.lastError}</p> : null}
+                {finished ? <p className="mt-2 text-xs font-bold text-slate-500">انتهت الرحلة — الخطة مغلقة عند العميل.</p> : null}
                 <div className="mt-4 flex flex-wrap gap-2">
                   <a href={`/tailor-now/${plan.token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 dark:border-white/10 dark:text-slate-200">
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden /> فتح الخطة
@@ -248,6 +282,11 @@ export default function TailorNowCrmClient() {
                     <button type="button" disabled={Boolean(working)} onClick={() => void resume(plan)} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-black text-white disabled:opacity-60">
                       {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden />}
                       {working ?? 'استكمال التفصيل'}
+                    </button>
+                  ) : null}
+                  {!finished && plan.daysBuilt > 0 ? (
+                    <button type="button" disabled={Boolean(working)} onClick={() => void regenerate(plan)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-60 dark:border-white/10 dark:text-slate-200">
+                      <Wand2 className="h-3.5 w-3.5" aria-hidden /> إعادة التفصيل
                     </button>
                   ) : null}
                   {unlocked ? (

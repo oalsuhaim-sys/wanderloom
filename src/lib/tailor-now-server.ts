@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { extractJsonObject } from '@/lib/ai-generate-itinerary';
 import { canonicalizePhoneWa } from '@/lib/client-intake-pipeline';
+import { isTripFinished } from '@/lib/client-portal-trip-phase';
 import { canonicalTripCountryId } from '@/lib/destination-match';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { supabaseUrl } from '@/lib/supabase/credentials';
@@ -14,6 +15,7 @@ import {
   tailorDaySlots,
   tailorDaysTotal,
   tailorRatePerDay,
+  tailorTripEndDate,
   tailorTotalPrice,
   TAILOR_CURRENCY,
   TAILOR_FOOD,
@@ -398,10 +400,17 @@ function entitledDayNumbers(row: TailorPlanRow): number[] {
   return isPlanUnlocked(row) ? Array.from({ length: total }, (_, i) => i + 1) : [1];
 }
 
+/** Same rule as the expert itinerary: after the last day (end of day) the plan closes. */
+export function isTailorTripFinished(row: Pick<TailorPlanRow, 'start_date' | 'days_total'>, now: Date = new Date()): boolean {
+  return isTripFinished(tailorTripEndDate(row.start_date, row.days_total), now);
+}
+
 export function toPublicPlan(row: TailorPlanRow): PublicTailorPlan {
   const unlocked = isPlanUnlocked(row);
+  const finished = isTailorTripFinished(row);
   const allDays = planDays(row);
-  const days = unlocked ? allDays : allDays.filter((d) => d.dayNumber === 1);
+  // A finished trip never sends its days to the browser.
+  const days = finished ? [] : unlocked ? allDays : allDays.filter((d) => d.dayNumber === 1);
   const have = new Set(allDays.map((d) => d.dayNumber));
   const segments = planSegments(row);
   return {
@@ -420,9 +429,10 @@ export function toPublicPlan(row: TailorPlanRow): PublicTailorPlan {
     unlocked,
     days,
     slots: tailorDaySlots(segments),
-    pendingDays: entitledDayNumbers(row).filter((n) => !have.has(n)),
+    pendingDays: finished ? [] : entitledDayNumbers(row).filter((n) => !have.has(n)),
     receiptSubmitted: Boolean(row.receipt_url),
     lastError: row.last_error ? 'generation_failed' : null,
+    finished,
   };
 }
 
@@ -662,6 +672,7 @@ function buildDayPrompt(
 }
 
 type Usage = {
+  [key: string]: unknown;
   calls: number;
   input_tokens: number;
   output_tokens: number;
@@ -678,6 +689,7 @@ function addUsage(base: unknown, u: Anthropic.Usage | null | undefined): Usage {
   const cw = u?.cache_creation_input_tokens ?? 0;
   const cost = (inp * RATES.input + out * RATES.output + cr * RATES.cacheRead + cw * RATES.cacheWrite) / 1_000_000;
   return {
+    ...b,
     calls: (Number(b.calls) || 0) + 1,
     input_tokens: (Number(b.input_tokens) || 0) + inp,
     output_tokens: (Number(b.output_tokens) || 0) + out,
@@ -799,6 +811,41 @@ async function generateOneDay(
   }
 }
 
+/** Most Claude calls one plan may use (retries included); staff re-tailoring adds a fresh allowance. */
+function spendCeiling(row: TailorPlanRow): number {
+  const extra = Number(asRecord(row.ai_usage).extra_allowance) || 0;
+  return row.days_total * 2 + 4 + extra;
+}
+
+/**
+ * Staff «إعادة التفصيل»: clears the generated days so they are tailored again with the current engine.
+ * Usage history is kept; the plan gets one more full allowance so the ceiling doesn't block it.
+ */
+export async function resetTailorDays(planId: string): Promise<TailorPlanRow> {
+  const db = admin();
+  const { data: row, error } = await db.from(TAILOR_TABLE).select('*').eq('id', planId).maybeSingle();
+  if (error) throw error;
+  if (!row) throw new TailorError('not_found', 404);
+  const plan = row as TailorPlanRow;
+  if (isTailorTripFinished(plan)) throw new TailorError('trip_finished', 409);
+  const usage = asRecord(plan.ai_usage);
+  const { data: saved, error: saveErr } = await db
+    .from(TAILOR_TABLE)
+    .update({
+      days: [],
+      last_error: null,
+      generation_started_at: null,
+      ai_usage: { ...usage, extra_allowance: (Number(usage.extra_allowance) || 0) + plan.days_total * 2 + 2 },
+      ...(plan.status === 'ready' ? { status: 'paid' } : {}),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', planId)
+    .select('*')
+    .single();
+  if (saveErr) throw saveErr;
+  return saved as TailorPlanRow;
+}
+
 /**
  * Generates up to DAYS_PER_REQUEST of the days this plan is entitled to (Day 1 before payment,
  * every day after). Safe to call repeatedly; a short lock prevents duplicate parallel work.
@@ -807,6 +854,8 @@ export async function generateNextTailorDays(token: string): Promise<PublicTailo
   const row = await loadTailorPlanByToken(token);
   if (!row) throw new TailorError('not_found', 404);
 
+  if (isTailorTripFinished(row)) return toPublicPlan(row);
+
   const existing = planDays(row);
   const have = new Set(existing.map((d) => d.dayNumber));
   const todo = entitledDayNumbers(row).filter((n) => !have.has(n));
@@ -814,7 +863,7 @@ export async function generateNextTailorDays(token: string): Promise<PublicTailo
 
   // Hard ceiling on spend per plan (retries included).
   const usage = asRecord(row.ai_usage);
-  if ((Number(usage.calls) || 0) >= row.days_total * 2 + 4) throw new TailorError('generation_limit', 429);
+  if ((Number(usage.calls) || 0) >= spendCeiling(row)) throw new TailorError('generation_limit', 429);
 
   const apiKey = (process.env.ANTHROPIC_API_KEY ?? '').trim();
   if (!apiKey) throw new TailorError('not_configured', 503);
@@ -866,7 +915,7 @@ export async function generateNextTailorDays(token: string): Promise<PublicTailo
 
     // A correction round costs one more call: only when the plan is well inside its spend ceiling.
     const callsSoFar = Number(asRecord(row.ai_usage).calls) || 0;
-    const allowRetry = callsSoFar + batch.length * 2 <= row.days_total * 2 + 4;
+    const allowRetry = callsSoFar + batch.length * 2 <= spendCeiling(row);
     const client = new Anthropic({ apiKey });
     const results = await Promise.all(
       jobs.map((j) => generateOneDay(client, row, j.slot, j.candidates, usedNames.slice(-80), j.zone, j.otherZones, allowRetry)),
