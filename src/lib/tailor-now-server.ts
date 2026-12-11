@@ -32,6 +32,20 @@ import {
   type TailorSegment,
   type TailorStop,
 } from '@/lib/tailor-now';
+import {
+  formatKm,
+  MAX_EVENING_LEG_KM,
+  MAX_LEG_KM,
+  MIN_FOOD_RATING,
+  parseCoord,
+  passesQuality,
+  placePoint,
+  planCityZones,
+  routeLegs,
+  zoneShortlist,
+  type DayZone,
+  type GeoCandidate,
+} from '@/lib/tailor-now-geo';
 
 export const TAILOR_TABLE = 'tailor_plans';
 
@@ -114,10 +128,13 @@ type PlaceRow = {
   city: string | null;
   category: string | null;
   sub_tag: string | null;
-  rating: number | null;
+  rating: number | string | null;
   tip_ar: string | null;
   map_url: string | null;
   is_active: boolean | null;
+  branch_name?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
 };
 
 let enabledCache: { at: number; value: boolean } | null = null;
@@ -411,45 +428,58 @@ export function toPublicPlan(row: TailorPlanRow): PublicTailorPlan {
 
 // ─────────────────────────────────────────────────────────────── generation
 
-/** Wanderloom Standard daily rhythm — the same 8 beats the expert itinerary builder uses. */
+/**
+ * Wanderloom neighbourhood day — the rhythm the owner set for «فصّل الآن»:
+ * breakfast (halal or a standout bakery) → walk the same tourist quarter → specialty coffee in a nearby
+ * quarter with a short stroll → the highlight or a signature experience → lunch → an evening district
+ * to wander → dinner. The highlight may take two stops when an experience pairs with a place
+ * (hanbok rental → the palace).
+ */
 const BEATS = [
-  { ar: 'الصحوة', en: 'Morning', cat: ['h'] },
   { ar: 'الإفطار', en: 'Breakfast', cat: ['r', 'c'] },
-  { ar: 'الشارع المميز', en: 'Signature street', cat: ['s', 'o'] },
+  { ar: 'جولة الحي', en: 'Neighbourhood walk', cat: ['s', 'o'] },
   { ar: 'القهوة المختصة', en: 'Specialty coffee', cat: ['c'] },
-  { ar: 'المعلم الأساسي', en: 'Highlight', cat: ['l'] },
-  { ar: 'تجربة خاصة', en: 'Private experience', cat: ['d', 'f', 'o'] },
+  { ar: 'المعلم والتجربة', en: 'Highlight & experience', cat: ['l', 'd', 'f'] },
+  { ar: 'الغداء', en: 'Lunch', cat: ['r'] },
   { ar: 'المنطقة الليلية', en: 'Evening district', cat: ['s', 'o', 'l'] },
   { ar: 'العشاء', en: 'Dinner', cat: ['r'] },
 ] as const;
 
+/** Index (0-based) of the first evening beat — the move into it may be a short ride. */
+const EVENING_BEAT_INDEX = 5;
+const MAX_STOPS = BEATS.length + 1;
+
 const SYSTEM_PROMPT = `You are the planning engine behind «فصّل الآن» (Tailor Now) by Wanderloom, a Saudi bespoke-travel house whose motto is «واندرلوم: تفصيل لا تنظيم».
 You build ONE day of a private, day-by-day travel plan for Gulf travelers who will follow it on their own.
 
-Every day follows the Wanderloom Standard rhythm — exactly these 8 stops, in this order:
-1. الصحوة (Morning) — a calm start near the hotel area: a morning ritual, view, garden or quiet walk.
-2. الإفطار (Breakfast) — a specific, local breakfast spot.
-3. الشارع المميز (Signature street) — a distinctive street, quarter or boutique walk.
-4. القهوة المختصة (Specialty coffee) — a specialty coffee stop.
-5. المعلم الأساسي (Highlight) — the day's main landmark, at the quietest sensible time.
-6. تجربة خاصة (Private experience) — an immersive experience, workshop, view or activity.
-7. المنطقة الليلية (Evening district) — an elegant evening area to stroll.
-8. العشاء (Dinner) — a dinner close.
+The Wanderloom way: every day has a THEME = one neighbourhood and its immediate neighbours (e.g. in Seoul: Ikseon-dong with Insadong one day, Gangnam another, Namsan with Myeongdong another). The traveler walks, not zig-zags across the city. You are given today's neighbourhood and a list of places with their distance from its centre and their coordinates — build the day there.
+
+Every day follows this rhythm, in this order:
+1. الإفطار (Breakfast) — a halal-friendly breakfast spot or a standout bakery, inside today's neighbourhood.
+2. جولة الحي (Neighbourhood walk) — stroll the tourist streets of the SAME neighbourhood (alleys, hanok lanes, boutiques, a signature street).
+3. القهوة المختصة (Specialty coffee) — a highly rated specialty café in the same or an adjacent quarter, with a short stroll around it.
+4. المعلم والتجربة (Highlight & experience) — the day's main landmark or a signature experience, close by.
+5. الغداء (Lunch) — a highly rated restaurant near the highlight.
+6. المنطقة الليلية (Evening district) — an area that is genuinely lively after dark to wander (night market, lit streets, riverside, rooftop views) — the same neighbourhood or the nearest one that comes alive at night.
+7. العشاء (Dinner) — a highly rated dinner inside or right next to the evening district.
 
 Rules:
 - Output ONLY valid JSON (no markdown, no commentary) in the shape requested.
-- Pick each stop from the provided "Places" list whenever one fits the beat, and copy its id EXACTLY into "place_id". Never invent an id. If nothing fits, set "place_id" to "" and describe a generic but concrete activity (e.g. a riverside walk) in the title.
+- Pick each stop from the provided "Places" list whenever one fits the beat, and copy its id EXACTLY into "place_id". Never invent an id. If nothing fits, set "place_id" to "" and describe a concrete activity in today's neighbourhood (e.g. a walk along a named street) in the title.
+- Distance is everything: each stop must be walkable (or a very short ride) from the previous one. Use the km distances and coordinates given. Never jump to the other side of the city and back. Order the stops so the route flows in one direction.
+- Quality: for breakfast, coffee, lunch and dinner prefer the highest rated places in the list.
+- Time of day: morning beats only at places that suit the morning (bakeries, breakfast cafés, quiet lanes, palaces and museums that are open in the day). Evening beats only at places that come alive at night. Never send travelers to a night market or bar district in the morning, nor to a park, palace or market that closes before evening for the evening beats.
+- Paired experiences stay together: when an experience only makes sense with a place, schedule both back to back as two stops that both use beat 4, close to each other. Hanbok rental ALWAYS goes with entering a palace (Gyeongbokgung, Changdeokgung, Deoksugung or Changgyeonggung — entry is free for visitors wearing hanbok): pick a rental shop near that palace, then the palace visit itself, with photos inside. Never schedule hanbok without the palace.
 - Never use the same place twice in a day. Never use a place from the "Already used" list.
-- Keep the day geographically sensible: neighbouring areas, little back-and-forth.
 - Times are HH:MM (24h), realistic, spaced for the traveler's pace and preferred start time.
 - "title": short and evocative (max ~8 words). "notes": 1–2 sentences: why it suits this traveler + one practical tip (best time, what to order, booking ahead). No prices, no opening-hour promises.
-- Respect food needs. If the traveler eats halal, favour seafood/vegetarian-friendly or halal options for meals and add a short "confirm halal" tip on meat-based restaurants.
+- Respect food needs. If the traveler eats halal, choose halal or halal-friendly places (seafood / vegetarian-friendly) for meals and add a short "confirm halal" tip on meat-based restaurants that are not certified.
 - Families: keep it child-friendly. Calm pace: fewer transitions, longer moments.
 - Travel day between cities: start with the journey (keep morning beats light and near the station/arrival area).
 - Last day of the trip: keep the evening light.
 - Voice: warm, refined, specific. Do not mention artificial intelligence, models, algorithms, or that a person/expert wrote the plan. Do not use the words «باقة», «عرض», «خصم», «تنظيم رحلات».`;
 
-type Candidate = { id: string; label: string; category: string; tag: string; tip: string; mapsUrl: string; name: string };
+type Candidate = GeoCandidate & { distanceKm?: number | null };
 
 const INTEREST_HINTS: Record<string, string[]> = {
   culture: ['museum', 'temple', 'palace', 'history', 'متحف', 'معبد', 'قصر', 'تاريخ', 'heritage'],
@@ -466,6 +496,14 @@ const INTEREST_HINTS: Record<string, string[]> = {
   pop: ['bts', 'kpop', 'anime', 'k-drama', 'ghibli', 'pokemon'],
 };
 
+function interestScorer(answers: TailorAnswers): (c: GeoCandidate) => number {
+  const hints = answers.interests.flatMap((k) => INTEREST_HINTS[k] ?? []).map((h) => h.toLowerCase());
+  return (c) => {
+    const hay = `${c.label} ${c.tag} ${c.tip}`.toLowerCase();
+    return hints.reduce((n, h) => (hay.includes(h) ? n + 2 : n), 0) + (c.tip ? 1 : 0);
+  };
+}
+
 function shuffle<T>(list: T[]): T[] {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i -= 1) {
@@ -475,12 +513,19 @@ function shuffle<T>(list: T[]): T[] {
   return a;
 }
 
+const POOL_SELECT = 'id, name, name_en, country, city, category, sub_tag, rating, tip_ar, map_url, is_active, branch_name, latitude, longitude';
+const POOL_SELECT_LEAN = 'id, name, name_en, country, city, category, sub_tag, rating, tip_ar, map_url, is_active';
+
 async function fetchCityPool(row: TailorPlanRow, city: string): Promise<Candidate[]> {
-  const { data, error } = await admin()
-    .from('places')
-    .select('id, name, name_en, country, city, category, sub_tag, rating, tip_ar, map_url, is_active')
-    .eq('city', city)
-    .limit(3000);
+  const full = await admin().from('places').select(POOL_SELECT).eq('city', city).limit(3000);
+  let data: unknown[] | null = full.data;
+  let error = full.error;
+  if (error && /column|does not exist|schema cache/i.test(error.message ?? '')) {
+    // Older schema without location columns: still works, just without neighbourhood days.
+    const lean = await admin().from('places').select(POOL_SELECT_LEAN).eq('city', city).limit(3000);
+    data = lean.data;
+    error = lean.error;
+  }
   if (error) throw error;
   const rows = ((data ?? []) as PlaceRow[]).filter(
     (p) =>
@@ -492,6 +537,7 @@ async function fetchCityPool(row: TailorPlanRow, city: string): Promise<Candidat
     const name = str(p.name, 160);
     const en = str(p.name_en, 160);
     const q = [name, p.city, p.country].filter(Boolean).join(' ');
+    const rating = parseCoord(p.rating);
     return {
       id: p.id,
       name,
@@ -500,36 +546,41 @@ async function fetchCityPool(row: TailorPlanRow, city: string): Promise<Candidat
       tag: str(p.sub_tag, 60),
       tip: str(p.tip_ar, 160),
       mapsUrl: str(p.map_url) || `https://www.google.com/maps/search/${encodeURIComponent(q)}`,
+      rating: rating != null && rating > 0 && rating <= 5 ? rating : null,
+      area: str(p.branch_name, 60),
+      point: placePoint(p),
     };
   });
 }
 
-/** Per-day shortlist: balanced across categories, ranked by interest fit, disjoint between days. */
+/**
+ * Fallback shortlist when a city has too few places with coordinates: balanced across categories,
+ * ranked by interest fit (food by rating), disjoint between days.
+ */
 function pickCandidates(pool: Candidate[], answers: TailorAnswers, exclude: Set<string>): Candidate[] {
-  const hints = answers.interests.flatMap((k) => INTEREST_HINTS[k] ?? []);
-  const score = (c: Candidate) => {
-    const hay = `${c.label} ${c.tag} ${c.tip}`.toLowerCase();
-    return hints.reduce((n, h) => (hay.includes(h.toLowerCase()) ? n + 2 : n), 0) + (c.tip ? 1 : 0);
-  };
+  const score = interestScorer(answers);
   const quotas: Record<string, number> = {
-    h: 3, r: 9, c: 6, s: 6, l: 8, d: 6, f: answers.travelers === 'family' ? 5 : 2, o: 8,
+    r: 10, c: 7, s: 7, l: 8, d: 6, f: answers.travelers === 'family' ? 5 : 2, o: 6,
   };
   const picked: Candidate[] = [];
   const byCat = new Map<string, Candidate[]>();
   for (const c of shuffle(pool)) {
-    if (exclude.has(c.id)) continue;
+    if (exclude.has(c.id) || !passesQuality(c)) continue;
     const list = byCat.get(c.category) ?? [];
     list.push(c);
     byCat.set(c.category, list);
   }
   for (const [cat, quota] of Object.entries(quotas)) {
-    const list = (byCat.get(cat) ?? []).sort((a, b) => score(b) - score(a));
+    const food = cat === 'r' || cat === 'c';
+    const list = (byCat.get(cat) ?? []).sort((a, b) =>
+      food ? (b.rating ?? 0) - (a.rating ?? 0) || score(b) - score(a) : score(b) - score(a),
+    );
     picked.push(...list.slice(0, quota));
   }
   // top up from whatever is left if a category was thin
   if (picked.length < 36) {
     const have = new Set(picked.map((c) => c.id));
-    const rest = shuffle(pool.filter((c) => !exclude.has(c.id) && !have.has(c.id)));
+    const rest = shuffle(pool.filter((c) => !exclude.has(c.id) && !have.has(c.id) && passesQuality(c)));
     picked.push(...rest.slice(0, 36 - picked.length));
   }
   return picked;
@@ -543,7 +594,25 @@ const LABELS: Record<string, Record<string, string>> = {
   budget: { comfort: 'comfortable', premium: 'premium', unlimited: 'no real ceiling' },
 };
 
-function buildDayPrompt(row: TailorPlanRow, slot: TailorDaySlot, candidates: Candidate[], used: string[]): string {
+function candidateLine(c: Candidate): string {
+  const bits = [c.id, c.label, c.category];
+  if (c.distanceKm != null) bits.push(`${formatKm(c.distanceKm)} from centre`);
+  if (c.point) bits.push(`@${c.point.lat.toFixed(4)},${c.point.lng.toFixed(4)}`);
+  if (c.rating != null) bits.push(`★${c.rating.toFixed(1)}`);
+  if (c.area) bits.push(c.area);
+  if (c.tag) bits.push(c.tag);
+  if (c.tip) bits.push(c.tip);
+  return `- ${bits.join(' | ')}`;
+}
+
+function buildDayPrompt(
+  row: TailorPlanRow,
+  slot: TailorDaySlot,
+  candidates: Candidate[],
+  used: string[],
+  zone: DayZone | null,
+  otherZones: string[],
+): string {
   const a = parseTailorAnswers(row.answers);
   const locale = isTailorLocale(row.locale) ? row.locale : 'ar';
   const route = planSegments(row).map((s) => `${s.city} (${s.days} days)`).join(' → ');
@@ -574,13 +643,19 @@ function buildDayPrompt(row: TailorPlanRow, slot: TailorDaySlot, candidates: Can
     '',
     `Already used on other days (do not reuse): ${used.length ? used.join(', ') : 'none'}`,
     '',
-    'Places (id | name | category | tag | note):',
-    ...candidates.map((c) => `- ${c.id} | ${c.label} | ${c.category}${c.tag ? ` | ${c.tag}` : ''}${c.tip ? ` | ${c.tip}` : ''}`),
+    zone
+      ? `Today's neighbourhood (the day's theme): ${zone.label} — built around ${zone.anchor.label}. Stay here and in the quarters right next to it.`
+      : 'Choose one neighbourhood for today from the places below and keep the whole day inside it and its immediate neighbours.',
+    otherZones.length ? `Other days of this stay cover: ${otherZones.join(' · ')} — do not drift into those.` : '',
+    '',
+    'Places (id | name | category | distance from today\'s centre | @lat,lng | ★rating | area | tag | note):',
+    ...candidates.map(candidateLine),
     '',
     'Category codes: h hotel, r restaurant, c cafe, s shopping/street, l landmark, d experience, f family, o other.',
+    `Food places listed are rated ★${MIN_FOOD_RATING} or higher, or not yet rated; prefer the higher ratings.`,
     'Return ONLY:',
-    '{"title":"day title (max ~6 words)","summary":"one sentence on the feel of the day","stops":[{"beat":1,"time":"HH:MM","title":"…","notes":"…","place_id":"exact id or empty"}]}',
-    'with exactly 8 stops, beats 1→8 in order.',
+    '{"title":"day title naming the neighbourhood (max ~6 words)","summary":"one sentence on the feel of the day","stops":[{"beat":1,"time":"HH:MM","title":"…","notes":"…","place_id":"exact id or empty"}]}',
+    `with beats 1→${BEATS.length} in order: exactly ${BEATS.length} stops, or ${MAX_STOPS} when the highlight is a paired experience (two consecutive stops with beat 4).`,
   ]
     .filter((line) => line !== '')
     .join('\n');
@@ -617,7 +692,7 @@ function normTime(raw: unknown, fallback: string): string {
   return m ? `${m[1]!.padStart(2, '0')}:${m[2]}` : fallback;
 }
 
-const FALLBACK_TIMES = ['08:00', '09:00', '10:30', '12:00', '13:30', '16:00', '19:00', '20:30'];
+const FALLBACK_TIMES = ['09:00', '10:15', '11:45', '13:00', '14:45', '18:30', '20:30'];
 
 export function parseDayResponse(
   text: string,
@@ -631,11 +706,11 @@ export function parseDayResponse(
   const byId = new Map(candidates.map((c) => [c.id, c]));
   const usedInDay = new Set<string>();
   const stops: TailorStop[] = [];
-  stopsRaw.slice(0, 8).forEach((raw, i) => {
+  stopsRaw.slice(0, MAX_STOPS).forEach((raw, i) => {
     const s = asRecord(raw);
     const title = str(s.title, 160);
     if (!title) return;
-    const beatIndex = Math.min(7, Math.max(0, (Math.trunc(Number(s.beat)) || i + 1) - 1));
+    const beatIndex = Math.min(BEATS.length - 1, Math.max(0, (Math.trunc(Number(s.beat)) || i + 1) - 1));
     const beat = BEATS[beatIndex]!;
     const id = str(s.place_id, 64);
     const place = id && !usedInDay.has(id) ? byId.get(id) : undefined;
@@ -659,30 +734,68 @@ export function parseDayResponse(
   };
 }
 
+/** Legs of a generated day that are too long (the route jumps across the city). */
+function farLegs(day: TailorDay, candidates: Candidate[]): string[] {
+  const byId = new Map(candidates.map((c) => [c.id, c]));
+  const points = day.stops.map((st) => (st.placeId ? byId.get(st.placeId)?.point ?? null : null));
+  const eveningLabels = new Set<string>(BEATS.slice(EVENING_BEAT_INDEX).flatMap((b) => [b.ar, b.en]));
+  const eveningFrom = day.stops.findIndex((st) => eveningLabels.has(st.beat));
+  return routeLegs(points, eveningFrom < 0 ? day.stops.length : eveningFrom)
+    .filter((l) => l.km > l.limit)
+    .map((l) => `${day.stops[l.from]!.placeName ?? day.stops[l.from]!.title} → ${day.stops[l.to]!.placeName ?? day.stops[l.to]!.title} (${l.km.toFixed(1)} km)`);
+}
+
 async function generateOneDay(
   client: Anthropic,
   row: TailorPlanRow,
   slot: TailorDaySlot,
   candidates: Candidate[],
   used: string[],
-): Promise<{ day: TailorDay | null; usage: Anthropic.Usage | null; error?: string }> {
+  zone: DayZone | null,
+  otherZones: string[],
+  allowRetry: boolean,
+): Promise<{ day: TailorDay | null; usage: Anthropic.Usage[]; error?: string }> {
   const locale = isTailorLocale(row.locale) ? row.locale : 'ar';
+  const usage: Anthropic.Usage[] = [];
+  const prompt = buildDayPrompt(row, slot, candidates, used, zone, otherZones);
+  const messages: Anthropic.MessageParam[] = [{ role: 'user', content: prompt }];
+  let best: { day: TailorDay; far: string[] } | null = null;
   try {
-    const message = await client.messages.create({
-      model: row.ai_model || tailorModel(),
-      max_tokens: 6000,
-      system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-      messages: [{ role: 'user', content: buildDayPrompt(row, slot, candidates, used) }],
-    });
-    const text = message.content
-      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n');
-    const day = parseDayResponse(text, slot, candidates, locale);
-    return { day, usage: message.usage, error: day ? undefined : 'unparseable_day' };
+    for (let attempt = 0; attempt < (allowRetry ? 2 : 1); attempt += 1) {
+      const message = await client.messages.create({
+        model: row.ai_model || tailorModel(),
+        max_tokens: 6000,
+        system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+        messages,
+      });
+      usage.push(message.usage);
+      const text = message.content
+        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+        .map((b) => b.text)
+        .join('\n');
+      const day = parseDayResponse(text, slot, candidates, locale);
+      if (!day) continue;
+      const far = farLegs(day, candidates);
+      if (!best || far.length < best.far.length) best = { day, far };
+      if (!far.length) break;
+      // One correction round: name the jumps and ask for a tighter route.
+      messages.push(
+        { role: 'assistant', content: text },
+        {
+          role: 'user',
+          content: `These moves are too far for one walkable day (limit ${MAX_LEG_KM} km between stops, ${MAX_EVENING_LEG_KM} km into the evening district): ${far.join('; ')}. Rebuild the whole day with closer places from the list, same JSON shape.`,
+        },
+      );
+    }
+    if (best?.far.length) console.warn('[tailor-now] day kept with long legs:', slot.dayNumber, best.far);
+    return { day: best?.day ?? null, usage, error: best ? undefined : 'unparseable_day' };
   } catch (err) {
     console.error('[tailor-now] Claude day generation failed:', err);
-    return { day: null, usage: null, error: err instanceof Error ? err.message.slice(0, 300) : 'claude_failed' };
+    return {
+      day: best?.day ?? null,
+      usage,
+      error: best ? undefined : err instanceof Error ? err.message.slice(0, 300) : 'claude_failed',
+    };
   }
 }
 
@@ -727,24 +840,44 @@ export async function generateNextTailorDays(token: string): Promise<PublicTailo
     const usedNames = existing.flatMap((d) => d.stops.map((s) => s.placeName).filter(Boolean) as string[]);
 
     const pools = new Map<string, Candidate[]>();
+    const zonesByCity = new Map<string, DayZone[] | null>();
+    const score = interestScorer(a);
     for (const slot of batch) {
-      if (!pools.has(slot.city)) pools.set(slot.city, await fetchCityPool(row, slot.city));
+      if (!pools.has(slot.city)) {
+        const pool = await fetchCityPool(row, slot.city);
+        pools.set(slot.city, pool);
+        // Deterministic per city, so every request for this trip agrees on which day gets which quarter.
+        zonesByCity.set(slot.city, planCityZones(pool, slot.cityDays, score));
+      }
     }
     // Disjoint shortlists so parallel days in the same city never pick the same places.
     const reserved = new Set(used);
     const jobs = batch.map((slot) => {
-      const candidates = pickCandidates(pools.get(slot.city) ?? [], a, reserved);
+      const pool = pools.get(slot.city) ?? [];
+      const zones = zonesByCity.get(slot.city) ?? null;
+      const zone = zones ? zones[(slot.dayInCity - 1) % zones.length] ?? null : null;
+      const candidates: Candidate[] = zone ? zoneShortlist(pool, zone, reserved, score) : pickCandidates(pool, a, reserved);
       for (const c of candidates) reserved.add(c.id);
-      return { slot, candidates };
+      const otherZones = zones
+        ? [...new Set(zones.filter((z) => z !== zone && z.label !== zone?.label).map((z) => z.label))].slice(0, 8)
+        : [];
+      return { slot, candidates, zone, otherZones };
     });
 
+    // A correction round costs one more call: only when the plan is well inside its spend ceiling.
+    const callsSoFar = Number(asRecord(row.ai_usage).calls) || 0;
+    const allowRetry = callsSoFar + batch.length * 2 <= row.days_total * 2 + 4;
     const client = new Anthropic({ apiKey });
     const results = await Promise.all(
-      jobs.map((j) => generateOneDay(client, row, j.slot, j.candidates, usedNames.slice(-80))),
+      jobs.map((j) => generateOneDay(client, row, j.slot, j.candidates, usedNames.slice(-80), j.zone, j.otherZones, allowRetry)),
     );
 
     let nextUsage: unknown = row.ai_usage;
-    for (const r of results) nextUsage = addUsage(nextUsage, r.usage);
+    for (const r of results) {
+      // A call that failed before Claude answered still counts toward the plan's ceiling (as before).
+      if (!r.usage.length) nextUsage = addUsage(nextUsage, null);
+      for (const u of r.usage) nextUsage = addUsage(nextUsage, u);
+    }
     const newDays = results.map((r) => r.day).filter(Boolean) as TailorDay[];
     const merged = [...existing, ...newDays].sort((x, y) => x.dayNumber - y.dayNumber);
     const failed = results.find((r) => !r.day);
