@@ -195,6 +195,10 @@ export const PLAN_COPY = {
   ar: {
     loading: 'نفتح خطتك…',
     notFound: 'لم نجد هذه الخطة. تأكد من الرابط.',
+    finishedEyebrow: 'رحلة مكتملة',
+    finishedTitle: 'الحمد لله على السلامة',
+    finishedBody: (name: string, country: string) =>
+      `${name ? `${name}، ` : ''}نتمنى أن تكون رحلتك إلى ${country} قد أسعدتك. المسار اليومي أُخفي بعد انتهاء الرحلة.`,
     weavingFirst: 'نفصّل يومك الأول…',
     weavingFirstHint: 'نختار لك ثماني محطات تناسب أسلوبك. يستغرق ذلك دقيقة تقريباً.',
     weavingRest: (done: number, total: number) => `نفصّل أيامك… ${done} من ${total}`,
@@ -233,6 +237,10 @@ export const PLAN_COPY = {
   en: {
     loading: 'Opening your plan…',
     notFound: 'We couldn’t find this plan. Please check the link.',
+    finishedEyebrow: 'Trip complete',
+    finishedTitle: 'Welcome home',
+    finishedBody: (name: string, country: string) =>
+      `${name ? `${name}, ` : ''}we hope your trip to ${country} was a joy. The day-by-day plan is hidden now that the trip is over.`,
     weavingFirst: 'Tailoring your first day…',
     weavingFirstHint: 'We’re choosing eight stops that fit your style. This takes about a minute.',
     weavingRest: (done: number, total: number) => `Tailoring your days… ${done} of ${total}`,

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Loader2, Lock, MapPin, MessageCircle, Printer, Upload } from 'lucide-react';
+import { Check, Copy, Loader2, Lock, MapPin, MessageCircle, Printer, Sparkles, Upload } from 'lucide-react';
 
 import { useLanguage } from '@/context/LanguageContext';
 import { WANDERLOOM_BANK_DETAILS } from '@/lib/bank-checkout';
@@ -205,6 +205,25 @@ export function TailorPlanView({ token }: { token: string }) {
   const bankName = lang === 'en' ? BANK_EN.bankName : WANDERLOOM_BANK_DETAILS.bankName;
   const accountName = lang === 'en' ? BANK_EN.accountName : WANDERLOOM_BANK_DETAILS.accountName;
   const day1Pending = !dayByNumber.has(1);
+
+  if (plan.finished) {
+    // Same closing as the expert itinerary: the daily plan is hidden once the trip is over.
+    return (
+      <div dir={dir} className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-8 sm:py-16">
+        <section
+          className="rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#FFFBF0] via-white to-[#FDFBF7] p-6 text-center shadow-sm"
+          aria-label={p.finishedEyebrow}
+        >
+          <Sparkles className="mx-auto mb-3 h-7 w-7 text-[#D4AF37]" aria-hidden />
+          <p className="text-[10px] font-black uppercase tracking-[0.3em] text-[#D4AF37]/80">{p.finishedEyebrow}</p>
+          <h1 className="mt-2 text-xl font-black text-[#1E2720]">{p.finishedTitle}</h1>
+          <p className="mx-auto mt-3 max-w-sm text-sm font-semibold leading-relaxed text-gray-600">
+            {p.finishedBody(plan.firstName, countryName)}
+          </p>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div dir={dir} className="mx-auto w-full max-w-4xl px-4 py-12 sm:px-8 sm:py-16">
