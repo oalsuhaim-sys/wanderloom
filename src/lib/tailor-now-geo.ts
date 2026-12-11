@@ -44,7 +44,7 @@ export const ZONE_CORE_KM = 1.6;
 /** Coffee may sit in a nearby quarter («قهوة في منطقة قريبة»). */
 export const ZONE_NEAR_KM = 3.2;
 /** The evening district + dinner may be a short ride away. */
-export const ZONE_EVENING_KM = 4.5;
+export const ZONE_EVENING_KM = 3.5;
 /** Two days never share a neighbourhood: their anchors are at least this far apart. */
 export const ZONE_MIN_SEPARATION_KM = 2.4;
 
@@ -191,15 +191,29 @@ const BUCKETS: Bucket[] = [
   { cats: ['r'], maxKm: ZONE_EVENING_KM, quota: 7, food: true }, // dinner
 ];
 
+/** A place belongs to another day when it sits clearly closer to that day's neighbourhood. */
+const OTHER_ZONE_MARGIN_KM = 0.1;
+
 export function zoneShortlist(
   pool: GeoCandidate[],
   zone: DayZone,
   exclude: Set<string>,
   interestScore: (c: GeoCandidate) => number,
+  otherZones: DayZone[] = [],
 ): ZoneShortlistItem[] {
+  const others = otherZones.filter((z) => z !== zone && haversineKm(z.centre, zone.centre) > 0.5);
   const withDist = pool
     .filter((c) => c.point && !exclude.has(c.id) && passesQuality(c))
-    .map((c) => ({ ...c, distanceKm: haversineKm(zone.centre, c.point!) }));
+    .map((c) => ({ ...c, distanceKm: haversineKm(zone.centre, c.point!) }))
+    // Keep the whole day in its own theme: never borrow another day's neighbourhood (e.g. the
+    // historic day doesn't end in Myeongdong when Myeongdong has its own day).
+    .filter((c) =>
+      others.every((z) => {
+        const toOther = Math.min(haversineKm(z.centre, c.point!), z.anchor.point ? haversineKm(z.anchor.point, c.point!) : Infinity);
+        const toThis = Math.min(c.distanceKm, zone.anchor.point ? haversineKm(zone.anchor.point, c.point!) : Infinity);
+        return toOther + OTHER_ZONE_MARGIN_KM >= toThis;
+      }),
+    );
   const picked = new Map<string, ZoneShortlistItem>();
   for (const b of BUCKETS) {
     const list = withDist

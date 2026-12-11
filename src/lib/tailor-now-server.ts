@@ -470,7 +470,7 @@ Every day follows this rhythm, in this order:
 3. القهوة المختصة (Specialty coffee) — a highly rated specialty café in the same or an adjacent quarter, with a short stroll around it.
 4. المعلم والتجربة (Highlight & experience) — the day's main landmark or a signature experience, close by.
 5. الغداء (Lunch) — a highly rated restaurant near the highlight.
-6. المنطقة الليلية (Evening district) — an area that is genuinely lively after dark to wander (night market, lit streets, riverside, rooftop views) — the same neighbourhood or the nearest one that comes alive at night.
+6. المنطقة الليلية (Evening district) — wander the part of TODAY'S theme that comes alive after dark (lit hanok lanes, a night market, a riverside walk). Stay in today's neighbourhood; never end the day in a quarter that belongs to another day.
 7. العشاء (Dinner) — a highly rated dinner inside or right next to the evening district.
 
 Rules:
@@ -480,6 +480,8 @@ Rules:
 - Quality: for breakfast, coffee, lunch and dinner prefer the highest rated places in the list.
 - Time of day: morning beats only at places that suit the morning (bakeries, breakfast cafés, quiet lanes, palaces and museums that are open in the day). Evening beats only at places that come alive at night. Never send travelers to a night market or bar district in the morning, nor to a park, palace or market that closes before evening for the evening beats.
 - Paired experiences stay together: when an experience only makes sense with a place, schedule both back to back as two stops that both use beat 4, close to each other. Hanbok rental ALWAYS goes with entering a palace (Gyeongbokgung, Changdeokgung, Deoksugung or Changgyeonggung — entry is free for visitors wearing hanbok): pick a rental shop near that palace, then the palace visit itself, with photos inside. Never schedule hanbok without the palace.
+- Every stop needs a real, mappable spot: use a "place_id" from the list whenever possible; when you set it to "", you MUST give "place_name" — the exact real name of the street, lane or venue in English as it appears on Google Maps (e.g. "Insadong-gil", "Ikseon-dong Hanok Street"). Never leave a stop without a place to open on the map.
+- Give wandering its time: neighbourhood walks and heritage areas need 60–120 minutes to stroll, look and photograph — schedule the next stop accordingly, never a rushed hop. In heritage villages the visit is about walking the lanes slowly, not shopping. Bukchon Hanok Village is a lived-in residential area: visit only between 10:00 and 17:00, quietly.
 - Never use the same place twice in a day. Never use a place from the "Already used" list.
 - Times are HH:MM (24h), realistic, spaced for the traveler's pace and preferred start time.
 - "title": short and evocative (max ~8 words). "notes": 1–2 sentences: why it suits this traveler + one practical tip (best time, what to order, booking ahead). No prices, no opening-hour promises.
@@ -664,7 +666,7 @@ function buildDayPrompt(
     'Category codes: h hotel, r restaurant, c cafe, s shopping/street, l landmark, d experience, f family, o other.',
     `Food places listed are rated ★${MIN_FOOD_RATING} or higher, or not yet rated; prefer the higher ratings.`,
     'Return ONLY:',
-    '{"title":"day title naming the neighbourhood (max ~6 words)","summary":"one sentence on the feel of the day","stops":[{"beat":1,"time":"HH:MM","title":"…","notes":"…","place_id":"exact id or empty"}]}',
+    '{"title":"day title naming the neighbourhood (max ~6 words)","summary":"one sentence on the feel of the day","stops":[{"beat":1,"time":"HH:MM","title":"…","notes":"…","place_id":"exact id or empty","place_name":"real Google Maps name when place_id is empty"}]}',
     `with beats 1→${BEATS.length} in order: exactly ${BEATS.length} stops, or ${MAX_STOPS} when the highlight is a paired experience (two consecutive stops with beat 4).`,
   ]
     .filter((line) => line !== '')
@@ -706,6 +708,12 @@ function normTime(raw: unknown, fallback: string): string {
 
 const FALLBACK_TIMES = ['09:00', '10:15', '11:45', '13:00', '14:45', '18:30', '20:30'];
 
+/** A stop without a bank place still opens on the map: Google search for the named street / venue. */
+function fallbackSpot(name: string, city: string): { placeName: string; mapsUrl: string } | Record<string, never> {
+  if (!name) return {};
+  return { placeName: name, mapsUrl: `https://www.google.com/maps/search/${encodeURIComponent(`${name} ${city}`)}` };
+}
+
 export function parseDayResponse(
   text: string,
   slot: TailorDaySlot,
@@ -733,7 +741,9 @@ export function parseDayResponse(
       title,
       notes: str(s.notes, 600),
       category: place?.category ?? beat.cat[0],
-      ...(place ? { placeId: place.id, placeName: place.name, mapsUrl: place.mapsUrl } : {}),
+      ...(place
+        ? { placeId: place.id, placeName: place.name, mapsUrl: place.mapsUrl }
+        : fallbackSpot(str(s.place_name, 120), slot.city)),
     });
   });
   if (stops.length < 5) return null;
@@ -905,7 +915,9 @@ export async function generateNextTailorDays(token: string): Promise<PublicTailo
       const pool = pools.get(slot.city) ?? [];
       const zones = zonesByCity.get(slot.city) ?? null;
       const zone = zones ? zones[(slot.dayInCity - 1) % zones.length] ?? null : null;
-      const candidates: Candidate[] = zone ? zoneShortlist(pool, zone, reserved, score) : pickCandidates(pool, a, reserved);
+      const candidates: Candidate[] = zone
+        ? zoneShortlist(pool, zone, reserved, score, zones ?? [])
+        : pickCandidates(pool, a, reserved);
       for (const c of candidates) reserved.add(c.id);
       const otherZones = zones
         ? [...new Set(zones.filter((z) => z !== zone && z.label !== zone?.label).map((z) => z.label))].slice(0, 8)
