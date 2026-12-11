@@ -21,9 +21,9 @@ import {
 } from '@/app/actions/invoiceActions';
 import {
   uploadInvoicePaymentReceipt,
-  WANDERLOOM_BANK_DETAILS,
   WANDERLOOM_PAYMENT_QR_SRC,
 } from '@/lib/bank-checkout';
+import { useAgencyBank } from '@/lib/use-agency-bank';
 import {
   formatInvoiceAmount,
   INVOICE_STATUS_LABEL,
@@ -184,6 +184,8 @@ export default function PublicInvoicePage() {
   const [isUploading, setIsUploading] = useState(false);
   const [transferSubmitted, setTransferSubmitted] = useState(false);
   const [ibanCopied, setIbanCopied] = useState(false);
+  // Same details as «إعدادات الوكالة» and the checkout page.
+  const bank = useAgencyBank();
   const [dragOver, setDragOver] = useState(false);
 
   const load = useCallback(async () => {
@@ -255,11 +257,12 @@ export default function PublicInvoicePage() {
 
   async function copyIban() {
     try {
-      await navigator.clipboard.writeText(WANDERLOOM_BANK_DETAILS.iban.replace(/\s+/g, ''));
+      if (!bank?.iban) return;
+      await navigator.clipboard.writeText(bank.iban.replace(/\s+/g, ''));
       setIbanCopied(true);
       window.setTimeout(() => setIbanCopied(false), 2000);
     } catch {
-      window.prompt('انسخ رقم الآيبان:', WANDERLOOM_BANK_DETAILS.iban);
+      if (bank?.iban) window.prompt('انسخ رقم الآيبان:', bank.iban);
     }
   }
 
@@ -430,13 +433,13 @@ export default function PublicInvoicePage() {
               <div className="rounded-xl border border-white/8 bg-black/35 px-4 py-3">
                 <dt className="text-[10px] font-bold text-white/40">اسم البنك</dt>
                 <dd className="mt-1 text-sm font-black text-white">
-                  {WANDERLOOM_BANK_DETAILS.bankName}
+                  {bank?.bankName || '—'}
                 </dd>
               </div>
               <div className="rounded-xl border border-white/8 bg-black/35 px-4 py-3">
                 <dt className="text-[10px] font-bold text-white/40">المستفيد</dt>
                 <dd className="mt-1 text-sm font-black text-white">
-                  {WANDERLOOM_BANK_DETAILS.accountName}
+                  {bank?.accountName || '—'}
                 </dd>
               </div>
               <div className="rounded-xl border border-[#d4af37]/30 bg-[#d4af37]/8 px-4 py-3">
@@ -446,7 +449,7 @@ export default function PublicInvoicePage() {
                     className="font-mono text-sm font-black tracking-wide text-[#f5f0e6]"
                     dir="ltr"
                   >
-                    {WANDERLOOM_BANK_DETAILS.iban}
+                    {bank?.iban || '—'}
                   </span>
                   <button
                     type="button"

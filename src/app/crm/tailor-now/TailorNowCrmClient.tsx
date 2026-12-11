@@ -176,6 +176,17 @@ export default function TailorNowCrmClient() {
     return `https://wa.me/${formatWhatsAppPhone(plan.phoneWa)}?text=${encodeURIComponent(text)}`;
   };
 
+  /** Before payment: the same plan link — Day 1 is open and the transfer + receipt upload sit below it. */
+  const waPayLink = (plan: CrmPlan) => {
+    const first = plan.fullName.split(/\s+/)[0] ?? '';
+    const total = plan.totalPrice.toLocaleString('en-US');
+    const text =
+      plan.locale === 'en'
+        ? `Hello ${first}, your Tailor Now plan is ready and Day 1 is open for you. To unlock the remaining days (${plan.daysTotal} days · ${total} SAR), the transfer details and receipt upload are at the bottom of the same page: ${planUrl(plan.token)}`
+        : `أهلاً ${first}، خطتك في «فصّل الآن» جاهزة واليوم الأول مفتوح لك. لفتح باقي الأيام (${plan.daysTotal} أيام · ${total} ريال) تجد بيانات التحويل ورفع الإيصال أسفل نفس الصفحة: ${planUrl(plan.token)}`;
+    return `https://wa.me/${formatWhatsAppPhone(plan.phoneWa)}?text=${encodeURIComponent(text)}`;
+  };
+
   const totals = plans.reduce(
     (acc, p) => {
       acc.cost += p.costUsd;
@@ -288,6 +299,11 @@ export default function TailorNowCrmClient() {
                     <button type="button" disabled={Boolean(working)} onClick={() => void regenerate(plan)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-60 dark:border-white/10 dark:text-slate-200">
                       <Wand2 className="h-3.5 w-3.5" aria-hidden /> إعادة التفصيل
                     </button>
+                  ) : null}
+                  {!unlocked && !finished && plan.daysBuilt > 0 ? (
+                    <a href={waPayLink(plan)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                      <MessageCircle className="h-3.5 w-3.5" aria-hidden /> إرسال رابط السداد واتساب
+                    </a>
                   ) : null}
                   {unlocked ? (
                     <a href={waLink(plan)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
