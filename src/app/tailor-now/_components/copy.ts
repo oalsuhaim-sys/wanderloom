@@ -282,6 +282,5 @@ export type TailorCopy = (typeof TAILOR_COPY)[TailorLocale];
 export type PlanCopy = (typeof PLAN_COPY)[TailorLocale];
 
 /** Bank transfer details in the page language (the IBAN is the same everywhere). */
-export const BANK_EN = { bankName: 'Alinma Bank', accountName: 'Omar Abdulaziz Alsuhaim' };
 
 export const WANDERLOOM_WA_NUMBER = '966544948640';

@@ -5,11 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, Loader2, Lock, MapPin, MessageCircle, Printer, Sparkles, Upload } from 'lucide-react';
 
 import { useLanguage } from '@/context/LanguageContext';
-import { WANDERLOOM_BANK_DETAILS } from '@/lib/bank-checkout';
 import { supabase } from '@/lib/supabase';
+import { useAgencyBank } from '@/lib/use-agency-bank';
 import { formatSar, TAILOR_LONG_TRIP_DAYS, type PublicTailorPlan, type TailorDay, type TailorDaySlot } from '@/lib/tailor-now';
 
-import { BANK_EN, PLAN_COPY, TAILOR_COPY, WANDERLOOM_WA_NUMBER } from './copy';
+import { PLAN_COPY, TAILOR_COPY, WANDERLOOM_WA_NUMBER } from './copy';
 import { tailorCityName, tailorCountryName } from './labels';
 
 type LoadState = 'loading' | 'ready' | 'not_found' | 'error';
@@ -47,6 +47,7 @@ export function TailorPlanView({ token }: { token: string }) {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const runningRef = useRef(false);
+  const bank = useAgencyBank();
   const localeSyncedRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -168,7 +169,8 @@ export function TailorPlanView({ token }: { token: string }) {
 
   const copyIban = async () => {
     try {
-      await navigator.clipboard.writeText(WANDERLOOM_BANK_DETAILS.iban);
+      if (!bank?.iban) return;
+      await navigator.clipboard.writeText(bank.iban.replace(/\s+/g, ''));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -202,8 +204,9 @@ export function TailorPlanView({ token }: { token: string }) {
   const builtCount = plan.unlocked ? plan.days.length : Math.min(1, plan.days.length);
   const planLink = typeof window !== 'undefined' ? window.location.href : '';
   const waHref = `https://wa.me/${WANDERLOOM_WA_NUMBER}?text=${encodeURIComponent(p.waMessage(planLink))}`;
-  const bankName = lang === 'en' ? BANK_EN.bankName : WANDERLOOM_BANK_DETAILS.bankName;
-  const accountName = lang === 'en' ? BANK_EN.accountName : WANDERLOOM_BANK_DETAILS.accountName;
+  // Same details as «إعدادات الوكالة» and the checkout page.
+  const bankName = bank?.bankName || '—';
+  const accountName = bank?.accountName || '—';
   const day1Pending = !dayByNumber.has(1);
 
   if (plan.finished) {
@@ -301,8 +304,8 @@ export function TailorPlanView({ token }: { token: string }) {
               <div className="rounded-2xl bg-white/5 px-4 py-3 sm:col-span-2">
                 <dt className="text-[11px] font-bold text-[#C9D1D6]">{p.iban}</dt>
                 <dd className="mt-1 flex flex-wrap items-center justify-between gap-3">
-                  <span dir="ltr" className="font-mono text-[15px] font-black tracking-wider">{WANDERLOOM_BANK_DETAILS.iban}</span>
-                  <button type="button" onClick={copyIban} className="inline-flex items-center gap-1.5 rounded-full border border-[#D9B238]/50 px-3 py-1 text-xs font-black text-[#E9CB6A]">
+                  <span dir="ltr" className="font-mono text-[15px] font-black tracking-wider">{bank?.iban || '—'}</span>
+                  <button type="button" onClick={copyIban} disabled={!bank?.iban} className="inline-flex items-center gap-1.5 rounded-full border border-[#D9B238]/50 px-3 py-1 text-xs font-black text-[#E9CB6A]">
                     {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
                     {copied ? p.copied : p.copy}
                   </button>
