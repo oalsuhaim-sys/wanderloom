@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, MessageCircle, Receipt, RefreshCw, Wand2 } from 'lucide-react';
+import Link from 'next/link';
+import { CheckCircle2, ExternalLink, Loader2, MessageCircle, PencilLine, Receipt, RefreshCw, Wand2 } from 'lucide-react';
 
 import { getClientAccessToken } from '@/lib/crm-session-token';
 import { formatWhatsAppPhone } from '@/lib/crm-lead-actions';
@@ -294,6 +295,11 @@ export default function TailorNowCrmClient() {
                       {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden />}
                       {working ?? 'استكمال التفصيل'}
                     </button>
+                  ) : null}
+                  {plan.daysBuilt > 0 ? (
+                    <Link href={`/crm/tailor-now/${plan.id}/edit`} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 dark:border-white/10 dark:text-slate-200">
+                      <PencilLine className="h-3.5 w-3.5" aria-hidden /> تعديل يدوي
+                    </Link>
                   ) : null}
                   {!finished && plan.daysBuilt > 0 ? (
                     <button type="button" disabled={Boolean(working)} onClick={() => void regenerate(plan)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-60 dark:border-white/10 dark:text-slate-200">

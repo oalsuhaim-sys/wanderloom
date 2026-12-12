@@ -91,6 +91,7 @@ export type TailorPlanRow = {
   ai_model: string | null;
   ai_usage: unknown;
   last_error: string | null;
+  updated_at?: string | null;
 };
 
 export class TailorError extends Error {
@@ -940,7 +941,11 @@ export async function generateNextTailorDays(token: string): Promise<PublicTailo
       for (const u of r.usage) nextUsage = addUsage(nextUsage, u);
     }
     const newDays = results.map((r) => r.day).filter(Boolean) as TailorDay[];
-    const merged = [...existing, ...newDays].sort((x, y) => x.dayNumber - y.dayNumber);
+    // Re-read the days just before saving: a staff member may have edited a day by hand meanwhile.
+    const { data: fresh } = await db.from(TAILOR_TABLE).select('days').eq('id', row.id).maybeSingle();
+    const current = fresh ? planDays({ ...row, days: (fresh as { days: unknown }).days } as TailorPlanRow) : existing;
+    const haveNow = new Set(current.map((d) => d.dayNumber));
+    const merged = [...current, ...newDays.filter((d) => !haveNow.has(d.dayNumber))].sort((x, y) => x.dayNumber - y.dayNumber);
     const failed = results.find((r) => !r.day);
     const entitled = entitledDayNumbers(row);
     const complete = entitled.every((n) => merged.some((d) => d.dayNumber === n));
@@ -1026,4 +1031,146 @@ export async function listTailorPlansForCrm(limit = 200): Promise<TailorPlanRow[
     .limit(limit);
   if (error) throw error;
   return (data ?? []) as TailorPlanRow[];
+}
+
+
+/* ─────────────────────────── Staff manual editing ─────────────────────────── */
+
+const STAFF_MAX_STOPS = 14;
+
+function safeMapsUrl(raw: unknown, name: string, city: string): string | undefined {
+  const u = str(raw, 600);
+  if (/^https?:\/\//i.test(u)) return u;
+  if (name) return `https://www.google.com/maps/search/${encodeURIComponent(`${name} ${city}`.trim())}`;
+  return undefined;
+}
+
+/** Cleans one staff-edited day. Day number and city always come from the plan, never the browser. */
+function sanitizeStaffDay(raw: unknown, slot: TailorDaySlot): TailorDay | null {
+  const d = asRecord(raw);
+  const stops: TailorStop[] = [];
+  for (const item of Array.isArray(d.stops) ? d.stops.slice(0, STAFF_MAX_STOPS) : []) {
+    const st = asRecord(item);
+    const title = str(st.title, 160);
+    if (!title) continue;
+    const time = str(st.time, 5);
+    const placeName = str(st.placeName, 160);
+    const placeId = str(st.placeId, 64);
+    const mapsUrl = placeName ? safeMapsUrl(st.mapsUrl, placeName, slot.city) : undefined;
+    stops.push({
+      beat: str(st.beat, 40),
+      time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : '',
+      title,
+      notes: str(st.notes, 700),
+      category: str(st.category, 4) || 'o',
+      ...(placeName ? { placeName, ...(mapsUrl ? { mapsUrl } : {}) } : {}),
+      ...(placeName && placeId ? { placeId } : {}),
+    });
+  }
+  if (!stops.length) return null;
+  return {
+    dayNumber: slot.dayNumber,
+    city: slot.city,
+    title: str(d.title, 160) || slot.city,
+    summary: str(d.summary, 500),
+    stops,
+  };
+}
+
+export async function loadTailorPlanForStaff(planId: string): Promise<TailorPlanRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(planId)) return null;
+  const { data, error } = await admin().from(TAILOR_TABLE).select('*').eq('id', planId).maybeSingle();
+  if (error) throw error;
+  return (data as TailorPlanRow | null) ?? null;
+}
+
+/** Everything the staff editor needs (all days, regardless of payment). */
+export function toStaffPlan(row: TailorPlanRow) {
+  return {
+    id: row.id,
+    token: row.access_token,
+    fullName: row.full_name,
+    country: row.country_label ?? row.country_id,
+    locale: row.locale,
+    status: row.status,
+    daysTotal: row.days_total,
+    slots: tailorDaySlots(planSegments(row)),
+    days: planDays(row),
+    updatedAt: row.updated_at ?? null,
+    generating: Boolean(row.generation_started_at && Date.now() - new Date(row.generation_started_at).getTime() < LOCK_TTL_MS),
+  };
+}
+
+/**
+ * Saves staff-edited days (only the day numbers sent; other days stay as they are). Refuses while a
+ * generation is running, and when the plan changed since the editor loaded it (baseUpdatedAt).
+ */
+export async function saveTailorDaysByStaff(planId: string, daysInput: unknown, baseUpdatedAt: unknown): Promise<TailorPlanRow> {
+  const row = await loadTailorPlanForStaff(planId);
+  if (!row) throw new TailorError('not_found', 404);
+  if (row.generation_started_at && Date.now() - new Date(row.generation_started_at).getTime() < LOCK_TTL_MS) {
+    throw new TailorError('in_progress', 409);
+  }
+  if (str(baseUpdatedAt, 64) && str(baseUpdatedAt, 64) !== str(row.updated_at, 64)) {
+    throw new TailorError('stale', 409);
+  }
+  const slots = tailorDaySlots(planSegments(row));
+  const edits = new Map<number, TailorDay>();
+  for (const raw of Array.isArray(daysInput) ? daysInput : []) {
+    const n = Math.trunc(Number(asRecord(raw).dayNumber));
+    const slot = slots.find((x) => x.dayNumber === n);
+    if (!slot) continue;
+    const day = sanitizeStaffDay(raw, slot);
+    if (!day) throw new TailorError('empty_day', 400);
+    edits.set(n, day);
+  }
+  if (!edits.size) throw new TailorError('nothing_to_save', 400);
+  const merged = planDays(row).map((d) => edits.get(d.dayNumber) ?? d);
+  for (const [n, d] of edits) if (!merged.some((x) => x.dayNumber === n)) merged.push(d);
+  merged.sort((x, y) => x.dayNumber - y.dayNumber);
+
+  const base = admin()
+    .from(TAILOR_TABLE)
+    .update({ days: merged, updated_at: new Date().toISOString() })
+    .eq('id', planId);
+  // Only if nothing changed the plan since we read it (generation, receipt, another editor).
+  const guarded = row.updated_at ? base.eq('updated_at', row.updated_at) : base.is('updated_at', null);
+  const { data: saved, error } = await guarded.select('*').maybeSingle();
+  if (error) throw error;
+  if (!saved) throw new TailorError('stale', 409);
+  return saved as TailorPlanRow;
+}
+
+/** Places-bank search for the editor, limited to the plan's country and (optionally) one city. */
+export async function searchPlacesForStaff(row: TailorPlanRow, city: string, q: string) {
+  const term = str(q, 80).replace(/[%,()]/g, ' ').trim();
+  let query = admin()
+    .from('places')
+    .select('id, name, name_en, country, city, category, sub_tag, rating, map_url, is_active')
+    .limit(40);
+  if (city) query = query.eq('city', city);
+  if (term) query = query.or(`name.ilike.%${term}%,name_en.ilike.%${term}%,sub_tag.ilike.%${term}%`);
+  const { data, error } = await query;
+  if (error) throw error;
+  return ((data ?? []) as PlaceRow[])
+    .filter(
+      (p) =>
+        p.is_active !== false &&
+        str(p.name) &&
+        (canonicalTripCountryId(p.country ?? '') ?? str(p.country)) === row.country_id,
+    )
+    .map((p) => {
+      const name = str(p.name, 160);
+      const en = str(p.name_en, 160);
+      const rating = parseCoord(p.rating);
+      return {
+        id: p.id,
+        name: en && en !== name ? `${name} / ${en}` : name,
+        placeName: name,
+        category: str(p.category, 4) || 'o',
+        tag: str(p.sub_tag, 60),
+        rating: rating != null && rating > 0 && rating <= 5 ? rating : null,
+        mapsUrl: str(p.map_url) || `https://www.google.com/maps/search/${encodeURIComponent(`${name} ${p.city ?? ''}`)}`,
+      };
+    });
 }
