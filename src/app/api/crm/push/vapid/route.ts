@@ -1,18 +1,19 @@
 import { NextResponse } from 'next/server';
 
-import { getVapidPublicKey, isWebPushConfigured } from '@/lib/web-push-server';
+import { getVapidKeys } from '@/lib/web-push-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  if (!isWebPushConfigured()) {
+  const keys = await getVapidKeys();
+  if (!keys) {
     return NextResponse.json(
       {
         ok: false,
         configured: false,
         error:
-          'Web Push غير مفعّل — أضف NEXT_PUBLIC_VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY في البيئة.',
+          'إشعارات الجوال غير مفعّلة — نفّذ supabase/sql/crm_request_push.sql في Supabase.',
       },
       { status: 503 },
     );
@@ -21,6 +22,6 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     configured: true,
-    publicKey: getVapidPublicKey(),
+    publicKey: keys.publicKey,
   });
 }

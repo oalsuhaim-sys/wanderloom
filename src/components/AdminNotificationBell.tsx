@@ -23,6 +23,7 @@ import { countGroupOnboardingLeads, countNewCrmLeads } from '@/lib/crm-leads';
 import { getClientAccessToken } from '@/lib/crm-session-token';
 import { formatInvoiceAmount } from '@/lib/crm-invoices';
 import { supabase } from '@/lib/supabase';
+import { CrmPushToggle } from '@/components/CrmPushToggle';
 
 type PaymentReviewItem = {
   invoiceId: string;
@@ -477,6 +478,8 @@ export function AdminNotificationBell({
                 لا توجد إجراءات معلّقة حالياً
               </p>
             ) : null}
+
+            <CrmPushToggle />
           </div>
         </div>
       ) : null}

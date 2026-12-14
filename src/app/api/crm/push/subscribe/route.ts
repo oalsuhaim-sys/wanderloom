@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { upsertCrmPushSubscription } from '@/lib/web-push-server';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAuthenticatedCrmUser } from '@/lib/supabase/route-handler';
 
 export const runtime = 'nodejs';
@@ -10,11 +9,6 @@ export const dynamic = 'force-dynamic';
 const NO_STORE = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
 };
-
-function bearerToken(request: NextRequest): string {
-  const authorization = request.headers.get('authorization') ?? '';
-  return authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? '';
-}
 
 export async function POST(request: NextRequest) {
   let body: {
@@ -44,25 +38,21 @@ export async function POST(request: NextRequest) {
     : null;
 
   try {
-    const token = bearerToken(request);
-    const admin = createSupabaseAdminClient();
-    if (token) {
-      const {
-        data: { user },
-      } = await admin.auth.getUser(token);
-      userId = user?.id ?? null;
-    }
-    if (!userId) {
-      const session = await getAuthenticatedCrmUser(request);
-      if (!('error' in session) && session.user?.id) {
-        userId = session.user.id;
-        if (!employeeId && session.employeeRow?.id != null) {
-          employeeId = String(session.employeeRow.id);
-        }
+    // CRM staff only (the same check every /api/crm route uses), not any signed-in account.
+    const session = await getAuthenticatedCrmUser(request);
+    if (!('error' in session) && session.user?.id && !session.access?.is_suspended) {
+      userId = session.user.id;
+      if (!employeeId && session.employeeRow?.id != null) {
+        employeeId = String(session.employeeRow.id);
       }
     }
   } catch {
-    /* optional auth — still store subscription for broadcast */
+    /* handled below */
+  }
+
+  // Notifications carry client names: only signed-in CRM users may register a device.
+  if (!userId) {
+    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401, headers: NO_STORE });
   }
 
   const result = await upsertCrmPushSubscription({

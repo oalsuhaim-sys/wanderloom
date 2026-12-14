@@ -18,15 +18,11 @@ export type StoredPushSubscription = {
   auth: string;
 };
 
-function vapidPublicKey(): string {
-  return (
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() ||
-    process.env.VAPID_PUBLIC_KEY?.trim() ||
-    ''
-  );
+function envVapidPublic(): string {
+  return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || process.env.VAPID_PUBLIC_KEY?.trim() || '';
 }
 
-function vapidPrivateKey(): string {
+function envVapidPrivate(): string {
   return process.env.VAPID_PRIVATE_KEY?.trim() || '';
 }
 
@@ -38,18 +34,56 @@ function vapidSubject(): string {
   );
 }
 
-export function isWebPushConfigured(): boolean {
-  return Boolean(vapidPublicKey() && vapidPrivateKey());
+type VapidKeys = { publicKey: string; privateKey: string };
+let cachedKeys: VapidKeys | null = null;
+
+/**
+ * VAPID keys: from the environment when set, otherwise from `crm_push_config` (server-only table,
+ * see supabase/sql/crm_request_push.sql). Generated once on first use and kept there, so no secret
+ * ever has to be copied by hand. Null when neither is available (push quietly off).
+ */
+export async function getVapidKeys(): Promise<VapidKeys | null> {
+  if (envVapidPublic() && envVapidPrivate()) return { publicKey: envVapidPublic(), privateKey: envVapidPrivate() };
+  if (cachedKeys) return cachedKeys;
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data, error } = await admin
+      .from('crm_push_config')
+      .select('vapid_public, vapid_private')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error || !data) return null;
+    const row = data as { vapid_public: string | null; vapid_private: string | null };
+    if (row.vapid_public && row.vapid_private) {
+      cachedKeys = { publicKey: row.vapid_public, privateKey: row.vapid_private };
+      return cachedKeys;
+    }
+    const fresh = webpush.generateVAPIDKeys();
+    // Only fill empty keys: if two requests race, the first write wins and both read it back.
+    await admin
+      .from('crm_push_config')
+      .update({ vapid_public: fresh.publicKey, vapid_private: fresh.privateKey })
+      .eq('id', 1)
+      .is('vapid_public', null);
+    const { data: again } = await admin
+      .from('crm_push_config')
+      .select('vapid_public, vapid_private')
+      .eq('id', 1)
+      .maybeSingle();
+    const saved = again as { vapid_public: string | null; vapid_private: string | null } | null;
+    if (!saved?.vapid_public || !saved.vapid_private) return null;
+    cachedKeys = { publicKey: saved.vapid_public, privateKey: saved.vapid_private };
+    return cachedKeys;
+  } catch (err) {
+    console.warn('[web-push] vapid keys unavailable:', err);
+    return null;
+  }
 }
 
-export function getVapidPublicKey(): string | null {
-  const key = vapidPublicKey();
-  return key || null;
-}
-
-function configureWebPush(): boolean {
-  if (!isWebPushConfigured()) return false;
-  webpush.setVapidDetails(vapidSubject(), vapidPublicKey(), vapidPrivateKey());
+async function configureWebPush(): Promise<boolean> {
+  const keys = await getVapidKeys();
+  if (!keys) return false;
+  webpush.setVapidDetails(vapidSubject(), keys.publicKey, keys.privateKey);
   return true;
 }
 
@@ -139,7 +173,7 @@ export async function sendWebPushToSubscription(
   sub: StoredPushSubscription,
   payload: PushPayload,
 ): Promise<'ok' | 'gone' | 'error'> {
-  if (!configureWebPush()) return 'error';
+  if (!(await configureWebPush())) return 'error';
 
   try {
     await webpush.sendNotification(
@@ -154,7 +188,7 @@ export async function sendWebPushToSubscription(
         tag: payload.tag || 'wanderloom-team-chat',
       }),
       {
-        TTL: 60 * 60,
+        TTL: 24 * 60 * 60,
         urgency: 'high',
       },
     );
@@ -185,7 +219,7 @@ export async function notifyCrmTeamChat(input: {
   excludeUserId?: string | null;
 }): Promise<void> {
   try {
-    if (!isWebPushConfigured()) return;
+    if (!(await configureWebPush())) return;
 
     const admin = createSupabaseAdminClient();
     let query = admin
@@ -229,18 +263,64 @@ export async function notifyCrmTeamChat(input: {
   }
 }
 
-export async function broadcastTestPush(payload?: Partial<PushPayload>): Promise<number> {
-  if (!configureWebPush()) return 0;
-  const subs = await loadAllSubscriptions();
+/** Every CRM device subscribed to push (optionally only one user's). */
+async function loadSubscriptions(userId?: string | null): Promise<StoredPushSubscription[]> {
+  if (userId === undefined) return loadAllSubscriptions();
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('crm_push_subscriptions')
+    .select('id, endpoint, p256dh, auth')
+    .eq('user_id', userId ?? '');
+  if (error || !data) return [];
+  return (data as Array<Record<string, unknown>>)
+    .map((row) => ({
+      id: String(row.id ?? ''),
+      endpoint: String(row.endpoint ?? '').trim(),
+      p256dh: String(row.p256dh ?? '').trim(),
+      auth: String(row.auth ?? '').trim(),
+    }))
+    .filter((row) => row.id && row.endpoint && row.p256dh && row.auth);
+}
+
+/**
+ * A new request reached the system (lead, partner application, Tailor Now plan, transfer receipt…):
+ * notify every CRM device. Never throws.
+ */
+export async function notifyCrmRequest(payload: PushPayload): Promise<{ sent: number; devices: number }> {
+  try {
+    if (!(await configureWebPush())) return { sent: 0, devices: 0 };
+    const subs = await loadAllSubscriptions();
+    const results = await Promise.all(subs.map((sub) => sendWebPushToSubscription(sub, payload)));
+    return { sent: results.filter((r) => r === 'ok').length, devices: subs.length };
+  } catch (err) {
+    console.warn('[web-push] notifyCrmRequest failed:', err);
+    return { sent: 0, devices: 0 };
+  }
+}
+
+/** «جرّب إشعار»: only the caller's own devices. */
+export async function sendTestPushToUser(userId: string): Promise<{ sent: number; devices: number }> {
+  if (!(await configureWebPush())) return { sent: 0, devices: 0 };
+  const subs = await loadSubscriptions(userId);
   let sent = 0;
   for (const sub of subs) {
     const result = await sendWebPushToSubscription(sub, {
-      title: payload?.title || 'Wanderloom CRM',
-      body: payload?.body || 'اختبار إشعار النظام',
-      url: payload?.url || '/crm',
-      tag: payload?.tag || 'wanderloom-test',
+      title: 'واندرلوم: الإشعارات شغّالة ✓',
+      body: 'بيوصلك هنا كل طلب جديد: طلبات العملاء، الشراكات، «فصّل الآن»، وإيصالات التحويل.',
+      url: '/crm',
+      tag: 'wanderloom-test',
     });
     if (result === 'ok') sent += 1;
   }
-  return sent;
+  return { sent, devices: subs.length };
+}
+
+export async function broadcastTestPush(payload?: Partial<PushPayload>): Promise<number> {
+  const res = await notifyCrmRequest({
+    title: payload?.title || 'Wanderloom CRM',
+    body: payload?.body || 'اختبار إشعار النظام',
+    url: payload?.url || '/crm',
+    tag: payload?.tag || 'wanderloom-test',
+  });
+  return res.sent;
 }
