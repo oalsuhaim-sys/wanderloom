@@ -110,5 +110,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (upd.error) console.warn('[api/crm/clients/new-trip] profit update skipped:', upd.error.message);
   }
 
+  console.info('[api/crm/clients/new-trip] request created', { leadId: lead.id, status: row.status });
   return NextResponse.json({ ok: true, leadId: lead.id, newTotalProfit, newVipTier });
 }
