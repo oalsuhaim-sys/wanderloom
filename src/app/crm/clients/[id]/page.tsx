@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { deleteClientAction } from '@/app/actions/clientDirectoryActions'
 import { supabase } from '@/lib/supabase'
 import { getClientAccessToken } from '@/lib/crm-session-token'
+import { ClientOpenRequestsCard } from './_components/ClientOpenRequestsCard'
 import { sumUnifiedTripProfit, type UnifiedTripRow } from '@/lib/client-trips-crm'
 import { clientDnaSupabasePatch } from '@/lib/client-dna-columns'
 import { parseTravelDnaFromClient, serializeTravelDna, buildReferralCodeUpdatePayload, clientDnaAdvancedPayload, resolveClientTargetTrip, parseDnaInterests, type ClientDnaAdvancedFields } from '@/lib/clientsTravelDna'
@@ -166,6 +167,7 @@ export default function ClientDetailPage() {
   const [launchTripNotice, setLaunchTripNotice] = useState<string | null>(null)
   const [launchTripSuccess, setLaunchTripSuccess] = useState<string | null>(null)
   const [launchTripItineraryUrl, setLaunchTripItineraryUrl] = useState<string | null>(null)
+  const [requestsRefreshKey, setRequestsRefreshKey] = useState(0)
   const [passportExpiry, setPassportExpiry] = useState('')
   const [tripNotice, setTripNotice] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -730,9 +732,9 @@ export default function ClientDetailPage() {
       })
       setShowLaunchTripModal(false)
       setLaunchTripForm({ destination: '', start_date: '', end_date: '', expected_profit: '' })
-      setLaunchTripItineraryUrl(null)
-      setLaunchTripSuccess('تم إنشاء طلب رحلة جديد — يظهر الآن كطلب جديد في رادار العملاء، وبعد اعتماده ينتقل للوحة الطلبات.')
-      router.push(`/crm/radar/${encodeURIComponent(result.leadId)}`)
+      setLaunchTripItineraryUrl(`/crm/radar/${encodeURIComponent(result.leadId)}`)
+      setLaunchTripSuccess('تم إنشاء طلب رحلة جديد للعميل — يظهر الآن في رادار العملاء كطلب جديد، وبعد اعتماده ينتقل للوحة الطلبات.')
+      setRequestsRefreshKey((n) => n + 1)
     } catch (e) {
       setLaunchTripNotice(e instanceof Error ? e.message : 'تعذر إطلاق الرحلة.')
     } finally {
@@ -1089,11 +1091,9 @@ export default function ClientDetailPage() {
           {launchTripItineraryUrl ? (
             <Link
               href={launchTripItineraryUrl}
-              target="_blank"
-              rel="noreferrer"
               className="mt-2 inline-flex items-center gap-1.5 text-xs font-black text-emerald-900 underline underline-offset-2"
             >
-              فتح مسار الرحلة في تبويب جديد
+              فتح الطلب في الرادار
             </Link>
           ) : null}
         </div>
@@ -1104,6 +1104,10 @@ export default function ClientDetailPage() {
           {launchTripNotice}
         </div>
       )}
+
+      {(client?.id ?? clientId) != null ? (
+        <ClientOpenRequestsCard clientId={String(client?.id ?? clientId)} refreshKey={requestsRefreshKey} />
+      ) : null}
 
       {tripNotice && (
         <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-800">
