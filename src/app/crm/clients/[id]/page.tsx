@@ -5,7 +5,6 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { deleteClientAction } from '@/app/actions/clientDirectoryActions'
 import { supabase } from '@/lib/supabase'
-import { buildItineraryPortalPath } from '@/lib/itinerary-client-crm'
 import { getClientAccessToken } from '@/lib/crm-session-token'
 import { sumUnifiedTripProfit, type UnifiedTripRow } from '@/lib/client-trips-crm'
 import { clientDnaSupabasePatch } from '@/lib/client-dna-columns'
@@ -42,7 +41,6 @@ import {
   markDnaLinkSent,
   type DnaInviteTripType,
 } from '@/lib/client-intake-pipeline';
-import { launchClientTrip } from '@/lib/client-trip-launch';
 import { formatWhatsAppPhone, whatsAppHrefWithMessage } from '@/lib/crm-lead-actions';
 import {
   ArrowRight,
@@ -703,31 +701,38 @@ export default function ClientDetailPage() {
     setLaunchTripSuccess(null)
     setLaunchTripItineraryUrl(null)
     try {
-      const result = await launchClientTrip({
-        clientId: tripClientId,
-        clientName: String(client.name ?? ''),
-        destination: launchTripForm.destination,
-        startDate: launchTripForm.start_date,
-        endDate: launchTripForm.end_date,
-        expectedProfit,
-        currentTotalProfit: clientQuickStatNum(client.total_profit),
+      // A new trip for a returning client starts as a NEW request (radar → board), linked to the client.
+      const token = await getClientAccessToken()
+      const res = await fetch(`/api/crm/clients/${encodeURIComponent(String(tripClientId))}/new-trip`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({
+          destination: launchTripForm.destination,
+          startDate: launchTripForm.start_date,
+          endDate: launchTripForm.end_date,
+          expectedProfit,
+        }),
       })
+      const result = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        leadId?: string
+        newTotalProfit?: number
+        newVipTier?: string
+      }
+      if (!res.ok || !result.ok || !result.leadId) {
+        throw new Error(result.error || 'تعذر إطلاق الرحلة.')
+      }
       setClient({
         ...client,
-        total_profit: result.newTotalProfit,
-        vip_tier: result.newVipTier,
+        total_profit: result.newTotalProfit ?? client.total_profit,
+        vip_tier: (result.newVipTier as typeof client.vip_tier) ?? client.vip_tier,
       })
-      setTripCount((prev) => prev + 1)
       setShowLaunchTripModal(false)
       setLaunchTripForm({ destination: '', start_date: '', end_date: '', expected_profit: '' })
-      const itineraryPath = buildItineraryPortalPath({
-        itinerarySlug: result.publicSlug,
-        clientId: tripClientId,
-        itineraryId: result.itineraryId,
-      })
-      setLaunchTripItineraryUrl(itineraryPath)
-      setLaunchTripSuccess('تم إطلاق الرحلة بنجاح. ستظهر الآن في الرادار وتقارير الأرباح.')
-      router.push(itineraryPath)
+      setLaunchTripItineraryUrl(null)
+      setLaunchTripSuccess('تم إنشاء طلب رحلة جديد — يظهر الآن كطلب جديد في رادار العملاء، وبعد اعتماده ينتقل للوحة الطلبات.')
+      router.push(`/crm/radar/${encodeURIComponent(result.leadId)}`)
     } catch (e) {
       setLaunchTripNotice(e instanceof Error ? e.message : 'تعذر إطلاق الرحلة.')
     } finally {
