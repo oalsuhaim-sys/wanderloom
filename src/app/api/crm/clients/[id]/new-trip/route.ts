@@ -22,8 +22,8 @@ const isStatusConstraint = (m: string) => /check constraint|status/i.test(m);
 
 /**
  * POST /api/crm/clients/[id]/new-trip — «إطلاق رحلة جديدة» from a client file.
- * Opens a NEW request (lead) linked to the client, so it starts in the radar inbox like any new
- * request and then moves through the board — instead of creating an empty itinerary.
+ * Opens a NEW request (lead) linked to the client, placed on the requests board («اجتماع العميل»)
+ * so it moves through the usual stages (quote → payment → itinerary) — instead of an empty itinerary.
  * Body: { destination, startDate, endDate, expectedProfit }.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -32,6 +32,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { id } = await params;
   const clientKey: string | number = /^\d+$/.test(id) ? Number(id) : id;
+  console.info('[api/crm/clients/new-trip] called', { clientId: id });
 
   let body: { destination?: unknown; startDate?: unknown; endDate?: unknown; expectedProfit?: unknown };
   try {
@@ -74,7 +75,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }`,
     form_type: 'trip_log',
     lead_source: CRM_LAUNCH_LEAD_SOURCE,
-    status: 'radar_pending',
+    // A returning client the team already knows: straight onto the requests board (no radar gate).
+    status: 'meeting',
   };
 
   // Tolerate older schemas: drop missing optional columns, fall back to the legacy «new» status.
@@ -91,6 +93,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const col = ['client_id', 'lead_source', 'email', 'travel_date'].find((k) => lastError.includes(k) && k in row);
       if (!col) break;
       delete row[col];
+    } else if (/invalid input syntax|uuid|bigint|integer/i.test(lastError) && 'client_id' in row) {
+      // leads.client_id typed differently from this client's id: link by phone instead.
+      delete row.client_id;
+    } else if (isStatusConstraint(lastError) && row.status === 'meeting') {
+      row.status = 'quote_stage';
     } else if (isStatusConstraint(lastError) && row.status !== 'new') {
       row.status = 'new';
     } else {
@@ -99,7 +106,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
   if (!lead) {
     console.error('[api/crm/clients/new-trip] lead insert failed:', lastError);
-    return NextResponse.json({ ok: false, error: 'تعذّر إنشاء الطلب.' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: `تعذّر إنشاء الطلب: ${lastError.slice(0, 160)}` }, { status: 500 });
   }
 
   // Same as before: the expected profit counts toward the client's total and VIP tier.

@@ -732,8 +732,8 @@ export default function ClientDetailPage() {
       })
       setShowLaunchTripModal(false)
       setLaunchTripForm({ destination: '', start_date: '', end_date: '', expected_profit: '' })
-      setLaunchTripItineraryUrl(`/crm/radar/${encodeURIComponent(result.leadId)}`)
-      setLaunchTripSuccess('تم إنشاء طلب رحلة جديد للعميل — يظهر الآن في رادار العملاء كطلب جديد، وبعد اعتماده ينتقل للوحة الطلبات.')
+      setLaunchTripItineraryUrl('/crm/pipeline')
+      setLaunchTripSuccess('تم إنشاء طلب رحلة جديد للعميل — موجود الآن في لوحة الطلبات (اجتماع العميل)، ويكمل منها لعرض السعر والدفع والمسار.')
       setRequestsRefreshKey((n) => n + 1)
     } catch (e) {
       setLaunchTripNotice(e instanceof Error ? e.message : 'تعذر إطلاق الرحلة.')
@@ -1093,7 +1093,7 @@ export default function ClientDetailPage() {
               href={launchTripItineraryUrl}
               className="mt-2 inline-flex items-center gap-1.5 text-xs font-black text-emerald-900 underline underline-offset-2"
             >
-              فتح الطلب في الرادار
+              فتح لوحة الطلبات
             </Link>
           ) : null}
         </div>
@@ -1912,6 +1912,11 @@ export default function ClientDetailPage() {
                 />
               </label>
             </div>
+            {launchTripNotice ? (
+              <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">
+                {launchTripNotice}
+              </p>
+            ) : null}
             <div className="mt-6 flex gap-2">
               <button
                 type="button"
