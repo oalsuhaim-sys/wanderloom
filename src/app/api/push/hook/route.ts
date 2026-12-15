@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { CRM_LAUNCH_LEAD_SOURCE } from '@/lib/crm-launch-lead';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { notifyCrmRequest, type PushPayload } from '@/lib/web-push-server';
 
@@ -43,6 +44,8 @@ function buildPayload(table: string, event: string, row: Row): PushPayload | nul
   const id = txt(row.id, 64);
   switch (table) {
     case 'leads': {
+      // Opened by the team from a client file — not an incoming request.
+      if (txt(row.lead_source, 40) === CRM_LAUNCH_LEAD_SOURCE) return null;
       const kind = LEAD_KIND[txt(row.form_type, 30)] ?? 'طلب جديد';
       const who = txt(row.full_name) || txt(row.phone_wa) || 'عميل';
       const bits = [list(row.destinations), row.travel_days ? `${num(row.travel_days)} أيام` : '', row.travelers_count ? `${num(row.travelers_count)} مسافرين` : '']
