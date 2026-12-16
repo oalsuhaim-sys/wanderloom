@@ -577,6 +577,45 @@ function mapClientRow(row: Record<string, unknown>): ClientOption | null {
   };
 }
 
+/** Last 9 digits of a Saudi/intl phone, so 05…, 9665… and +9665… compare equal. */
+function phoneKey(phone: string | null | undefined): string {
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  return digits.length >= 9 ? digits.slice(-9) : '';
+}
+
+/**
+ * Client dropdown without repeats: records that share a phone number are the same person (shown
+ * once), and people who share a name are told apart by the last 4 digits of their phone.
+ * The currently selected client is always kept, even if it is one of the duplicates.
+ */
+function dedupeClientOptions(list: ClientOption[], keepId: string): Array<ClientOption & { label: string }> {
+  const seenPhones = new Set<string>();
+  const out: ClientOption[] = [];
+  const selected = list.find((c) => c.id === keepId);
+  if (selected) {
+    out.push(selected);
+    const k = phoneKey(selected.phone_wa);
+    if (k) seenPhones.add(k);
+  }
+  for (const c of list) {
+    if (c.id === keepId) continue;
+    const k = phoneKey(c.phone_wa);
+    if (k) {
+      if (seenPhones.has(k)) continue;
+      seenPhones.add(k);
+    }
+    out.push(c);
+  }
+  return out
+    .map((c) => {
+      const name = c.name.replace(/\s+/g, ' ').trim() || 'بدون اسم';
+      const digits = String(c.phone_wa ?? '').replace(/\D/g, '');
+      const tail = digits.length >= 4 ? digits.slice(-4) : '';
+      return { ...c, label: tail ? `${name} · ${tail}` : name };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, 'ar'));
+}
+
 /** Safe string trim — never throws on null/undefined */
 function safeTrim(value: unknown): string {
   if (value == null) return '';
@@ -840,6 +879,7 @@ export function QuoteBuilderForm({
   const [reviewInvoices, setReviewInvoices] = useState<InvoiceRow[]>([]);
 
   const [clientId, setClientId] = useState('');
+  const clientChoices = useMemo(() => dedupeClientOptions(clients, clientId), [clients, clientId]);
   const [clientContext, setClientContext] = useState<ClientQuoteContext | null>(null);
   const [loadingClientContext, setLoadingClientContext] = useState(false);
   const autofilledClientRef = useRef<string>('');
@@ -2678,9 +2718,9 @@ export function QuoteBuilderForm({
               required
             >
               <option value="">— اختر العميل —</option>
-              {clients.map((c) => (
+              {clientChoices.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name || 'بدون اسم'}
+                  {c.label}
                 </option>
               ))}
             </select>

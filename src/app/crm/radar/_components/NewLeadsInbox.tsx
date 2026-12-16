@@ -69,6 +69,19 @@ type NewLeadsInboxProps = {
 const MODAL_SCROLL_CLASS =
   'overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]';
 
+/** «سيول (كوريا الجنوبية)، بوسان (كوريا الجنوبية)» → «كوريا الجنوبية»: countries only, no repeats. */
+function radarCountriesLine(destinations: string[]): string {
+  const out: string[] = [];
+  for (const item of destinations ?? []) {
+    const raw = String(item ?? '').trim();
+    if (!raw) continue;
+    const m = /\(([^)]+)\)\s*$/.exec(raw);
+    const country = (m ? m[1] : raw).trim();
+    if (country && !out.includes(country)) out.push(country);
+  }
+  return out.join('، ');
+}
+
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="w-full border-b border-slate-100 py-3 text-right last:border-0">
@@ -1073,32 +1086,13 @@ export function NewLeadsInbox({
                     </span>
                     <span className="font-bold text-[#111827]">📷 التصوير:</span>
                   </div>
-                  <div className="flex items-start justify-between gap-1">
-                    <div className="flex flex-1 flex-wrap justify-end gap-1">
-                      {lead.destinations.map((city) => (
-                        <span
-                          key={city}
-                          className="rounded-md bg-amber-100/80 px-2 py-0.5 text-[11px] font-bold text-[#8C6D2D]"
-                        >
-                          {city}
-                        </span>
-                      ))}
-                    </div>
-                    <span className="shrink-0 font-bold text-[#C59B4B]">📍 الرحلة:</span>
+                  {/* Compact card: country only — cities and preferences are in «عرض التفاصيل». */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-bold text-[#8C6D2D]">
+                      {radarCountriesLine(lead.destinations) || '—'}
+                    </span>
+                    <span className="shrink-0 font-bold text-[#C59B4B]">📍 الوجهة:</span>
                   </div>
-
-                  {lead.interests.length > 0 ? (
-                    <div className="flex flex-wrap justify-end gap-1 pt-1">
-                      {lead.interests.map((interest) => (
-                        <span
-                          key={interest}
-                          className="rounded-md border border-amber-200/60 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-[#8C6D2D]"
-                        >
-                          ♡ {interest}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
 
                   <div className="space-y-1 pt-1 font-medium text-slate-600">
                     <p>👥 العدد: {lead.passengers_count || 2} مسافر</p>
