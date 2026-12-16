@@ -33,6 +33,7 @@ export const DEFAULT_COUNTRIES: CountryOption[] = [
   { id: 'sweden', name: 'السويد', flag: '🇸🇪' },
   { id: 'russia', name: 'روسيا', flag: '🇷🇺' },
   { id: 'hungary', name: 'المجر', flag: '🇭🇺' },
+  { id: 'turkey', name: 'تركيا', flag: '🇹🇷' },
   { id: 'switzerland', name: 'سويسرا', flag: '🇨🇭' },
 ];
 

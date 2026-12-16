@@ -200,6 +200,20 @@ export const CRM_DESTINATIONS_GUIDE = [
     cities: [{ id: 'budapest', labelAr: 'بودابست' }],
   },
   {
+    id: 'turkey',
+    labelAr: 'تركيا',
+    cities: [
+      { id: 'istanbul', labelAr: 'اسطنبول' },
+      { id: 'cappadocia', labelAr: 'كبادوكيا' },
+      { id: 'antalya', labelAr: 'أنطاليا' },
+      { id: 'trabzon', labelAr: 'طرابزون' },
+      { id: 'bursa', labelAr: 'بورصة' },
+      { id: 'sapanca', labelAr: 'سبانجا' },
+      { id: 'bodrum', labelAr: 'بودروم' },
+      { id: 'izmir', labelAr: 'إزمير' },
+    ],
+  },
+  {
     id: 'switzerland',
     labelAr: 'سويسرا',
     cities: [

@@ -95,6 +95,7 @@ const COUNTRY_EN: Record<string, string> = {
   sweden: 'Sweden',
   russia: 'Russia',
   hungary: 'Hungary',
+  turkey: 'Turkey',
   switzerland: 'Switzerland',
 };
 
@@ -113,6 +114,14 @@ const CITY_EN: Record<string, string> = {
   beijing: 'Beijing',
   shanghai: 'Shanghai',
   guangzhou: 'Guangzhou',
+  istanbul: 'Istanbul',
+  cappadocia: 'Cappadocia',
+  antalya: 'Antalya',
+  trabzon: 'Trabzon',
+  bursa: 'Bursa',
+  sapanca: 'Sapanca',
+  bodrum: 'Bodrum',
+  izmir: 'İzmir',
 };
 
 export type DestinationOption = {

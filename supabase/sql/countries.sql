@@ -46,7 +46,8 @@ values
   ('sweden', 'السويد', '🇸🇪', 19, true),
   ('russia', 'روسيا', '🇷🇺', 20, true),
   ('hungary', 'المجر', '🇭🇺', 21, true),
-  ('switzerland', 'سويسرا', '🇨🇭', 22, true)
+  ('switzerland', 'سويسرا', '🇨🇭', 22, true),
+  ('turkey', 'تركيا', '🇹🇷', 23, true)
 on conflict (id) do update set
   name_ar = excluded.name_ar,
   flag = excluded.flag,

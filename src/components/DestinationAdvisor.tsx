@@ -130,7 +130,7 @@ const REGIONS: Array<{ region: 'asia' | 'europe' | 'americasAfrica'; ids: string
   { region: 'asia', ids: ['japan', 'korea', 'china', 'indonesia'] },
   {
     region: 'europe',
-    ids: ['uk', 'france', 'italy', 'switzerland', 'spain', 'portugal', 'germany', 'austria', 'netherlands', 'belgium', 'czech', 'hungary', 'poland', 'sweden', 'russia'],
+    ids: ['uk', 'france', 'italy', 'switzerland', 'spain', 'portugal', 'germany', 'austria', 'netherlands', 'belgium', 'czech', 'hungary', 'poland', 'sweden', 'russia', 'turkey'],
   },
   { region: 'americasAfrica', ids: ['usa', 'canada', 'south_africa'] },
 ];

@@ -480,6 +480,32 @@ export const COUNTRIES_EN: Partial<Record<TripCountryId, CountryCopyEn>> = {
       ],
     },
   },
+  turkey: {
+    name: 'Türkiye',
+    refCity: 'Istanbul',
+    seasons: {
+      spring: [
+        'A mild spring and Istanbul at its loveliest, with April tulips filling its parks.',
+        'The Istanbul Tulip Festival (April).',
+        ['A Bosphorus cruise', 'Emirgan Park in tulip season'],
+      ],
+      summer: [
+        'Warm in Istanbul and hot on the southern coast — a great season for Trabzon’s green highlands and the sea.',
+        'The Istanbul Jazz Festival (July).',
+        ['Lake Uzungöl near Trabzon', 'The beaches of Antalya and Bodrum'],
+      ],
+      autumn: [
+        'A gentle autumn, ideal for Cappadocia and its balloon flights before the winter cold.',
+        'The Istanbul Marathon, which crosses the Bosphorus Bridge between two continents (November).',
+        ['A sunrise balloon flight over Cappadocia', 'The Grand Bazaar and Sultanahmet'],
+      ],
+      winter: [
+        'Cold and rainy in Istanbul, with snow in Cappadocia and skiing on Mount Uludağ near Bursa.',
+        'Ski season on Mount Uludağ (roughly December to March).',
+        ['Skiing on Uludağ', 'Cappadocia under snow'],
+      ],
+    },
+  },
   hungary: {
     name: 'Hungary',
     refCity: 'Budapest',

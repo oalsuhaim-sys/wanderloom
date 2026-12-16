@@ -33,6 +33,7 @@ const COUNTRY_ID_TO_ISO: Record<string, string> = {
   sweden: 'SE',
   russia: 'RU',
   hungary: 'HU',
+  turkey: 'TR',
   switzerland: 'CH',
   saudi_arabia: 'SA',
 };
