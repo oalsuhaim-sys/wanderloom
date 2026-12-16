@@ -278,7 +278,7 @@ function ClientsDirectorySkeleton({ viewMode }: { viewMode: 'cards' | 'table' })
   }
 
   return (
-    <div className={CRM_CARD_GRID}>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {Array.from({ length: 6 }).map((_, i) => (
         <div
           key={i}
@@ -702,7 +702,7 @@ export function ClientsLoyaltyClient({
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{emptyTabMessage}</p>
           </div>
         ) : viewMode === 'cards' ? (
-          <div className={`crm-stagger ${CRM_CARD_GRID}`}>
+          <div className="crm-stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {filtered.map((c) => (
               <ClientCard
                 key={String(c.id)}

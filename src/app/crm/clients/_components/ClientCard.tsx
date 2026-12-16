@@ -119,77 +119,83 @@ export default function ClientCard({
   )
   const statusBadge = resolveClientCardStatusBadge(client, trips)
 
+  // Compact card: at most 3 DNA chips on the card; the rest live in the client file.
+  const chipLabels = (dnaChips.length > 0 ? dnaChips.map((c) => c.label) : interestTags).filter(Boolean)
+  const shownChips = chipLabels.slice(0, 3)
+  const moreChips = chipLabels.length - shownChips.length
+
   return (
     <article
-      className={`group relative flex cursor-pointer flex-col items-center rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-[#2D3F3A] dark:bg-[#22302C] ${CRM_CARD_INTERACTIVE}`}
+      className={`group relative flex cursor-pointer flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-start shadow-sm dark:border-[#2D3F3A] dark:bg-[#22302C] ${CRM_CARD_INTERACTIVE}`}
       onClick={() => onOpenProfile(client)}
     >
-      <span
-        className={`absolute top-3 end-3 z-10 rounded-full border px-2.5 py-0.5 text-[10px] font-black tracking-wide ${statusBadge.className}`}
-        title={`الحالة: ${statusBadge.label}`}
-      >
-        {statusBadge.label}
-      </span>
-
-      <div className="relative mb-4">
-        <div
-          className="flex h-20 w-20 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-xl font-bold text-slate-700 dark:border-[#D4AF37]/30 dark:bg-[#1A2421] dark:text-[#D4AF37]"
-          aria-hidden
-        >
-          {partnerInitials(displayName)}
+      {/* Header: avatar · name, age, contact · status */}
+      <header className="flex items-start gap-3">
+        <div className="relative shrink-0">
+          <div
+            className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-base font-bold text-slate-700 dark:border-[#D4AF37]/30 dark:bg-[#1A2421] dark:text-[#D4AF37]"
+            aria-hidden
+          >
+            {partnerInitials(displayName)}
+          </div>
+          {engagement ? (
+            <span
+              className={`absolute -bottom-0.5 -start-0.5 h-3 w-3 rounded-full ring-2 ring-white dark:ring-[#22302C] ${engagementDotClass(engagement)}`}
+              title={engagementStatusLabel(engagement)}
+              aria-label={`التفاعل: ${engagementStatusLabel(engagement)}`}
+            />
+          ) : null}
         </div>
-        {engagement ? (
-          <span
-            className={`absolute bottom-1 left-1 h-3.5 w-3.5 rounded-full ring-2 ring-white dark:ring-[#22302C] ${engagementDotClass(engagement)} animate-pulse`}
-            title={engagementStatusLabel(engagement)}
-            aria-label={`التفاعل: ${engagementStatusLabel(engagement)}`}
-          />
-        ) : null}
-      </div>
 
-      <div className="mt-1 mb-1 flex max-w-full flex-wrap items-center justify-center gap-1.5">
-        <h2 className="truncate text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-          {displayName}
-        </h2>
-        {displayAge ? (
-          <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:border-emerald-800/40 dark:bg-emerald-950/30 dark:text-emerald-300">
-            {`${displayAge} سنة`}
-          </span>
-        ) : (
-          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500 dark:bg-[#1A2421] dark:text-slate-400">
-            العمر غير متوفر
-          </span>
-        )}
-      </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h2 className="truncate text-base font-bold leading-snug text-slate-900 dark:text-white" title={displayName}>
+              {displayName}
+            </h2>
+            {displayAge ? (
+              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                {`${displayAge} سنة`}
+              </span>
+            ) : null}
+          </div>
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {client.phone_wa ? (
+              <a
+                href={`tel:${client.phone_wa.replace(/\s+/g, '')}`}
+                dir="ltr"
+                className="inline-flex items-center gap-1 transition hover:text-slate-800 dark:hover:text-[#D4AF37]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Phone className="h-3 w-3 shrink-0" aria-hidden />
+                {client.phone_wa}
+              </a>
+            ) : null}
+            {client.email ? (
+              <a
+                href={`mailto:${client.email}`}
+                dir="ltr"
+                title={client.email}
+                className="inline-flex min-w-0 max-w-full items-center gap-1 transition hover:text-slate-800 dark:hover:text-[#D4AF37]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Mail className="h-3 w-3 shrink-0" aria-hidden />
+                <span className="truncate">{client.email}</span>
+              </a>
+            ) : null}
+            {!client.phone_wa && !client.email ? <span>{noContactLabel}</span> : null}
+          </div>
+        </div>
 
-      <div className="mt-1 flex flex-col items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-        {client.phone_wa ? (
-          <a
-            href={`tel:${client.phone_wa.replace(/\s+/g, '')}`}
-            dir="ltr"
-            className="inline-flex items-center gap-1.5 transition hover:text-slate-800 dark:hover:text-[#D4AF37]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Phone className="h-3 w-3 shrink-0" aria-hidden />
-            {client.phone_wa}
-          </a>
-        ) : null}
-        {client.email ? (
-          <a
-            href={`mailto:${client.email}`}
-            dir="ltr"
-            title={client.email}
-            className="inline-flex max-w-full items-center gap-1.5 truncate transition hover:text-slate-800 dark:hover:text-[#D4AF37]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Mail className="h-3 w-3 shrink-0" aria-hidden />
-            {client.email}
-          </a>
-        ) : null}
-        {!client.phone_wa && !client.email ? <span>{noContactLabel}</span> : null}
-      </div>
+        <span
+          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black ${statusBadge.className}`}
+          title={`الحالة: ${statusBadge.label}`}
+        >
+          {statusBadge.label}
+        </span>
+      </header>
 
-      <div className="mt-3 mb-3 flex flex-wrap items-center justify-center gap-2">
+      {/* Value · tier · trips · sales stage */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <span
           className="rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/30 dark:text-emerald-300"
           dir="ltr"
@@ -208,7 +214,7 @@ export default function ClientCard({
         <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-600 dark:border-[#2D3F3A] dark:bg-[#1A2421] dark:text-slate-300">
           {`${totalTrips || 0} رحلات`}
         </span>
-        <div onClick={(e) => e.stopPropagation()}>
+        <div className="ms-auto" onClick={(e) => e.stopPropagation()}>
           <ClientSalesStageControl
             clientId={client.id}
             value={client.sales_stage ?? ''}
@@ -220,56 +226,43 @@ export default function ClientCard({
       </div>
 
       {client.used_code?.trim() ? (
-        <div className="mb-3 w-full text-right" onClick={(e) => e.stopPropagation()}>
-          <ClientReferralBadge
-            clientName={displayName}
-            referralCodeUsed={client.used_code.trim()}
-          />
+        <div className="w-full" onClick={(e) => e.stopPropagation()}>
+          <ClientReferralBadge clientName={displayName} referralCodeUsed={client.used_code.trim()} />
         </div>
       ) : null}
 
-      {activity ? (
-        <div className="mb-2 flex w-full justify-center">
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-black ${activityLevelBadgeClass(activity)}`}
-          >
-            ⚡ {activity}
-          </span>
-        </div>
-      ) : null}
-
-      {dnaChips.length > 0 ? (
-        <div className="mb-4 flex w-full flex-wrap justify-center gap-1.5">
-          {dnaChips.map((chip) => (
+      {activity || shownChips.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activity ? (
             <span
-              key={chip.key}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black ${activityLevelBadgeClass(activity)}`}
+            >
+              ⚡ {activity}
+            </span>
+          ) : null}
+          {shownChips.map((label) => (
+            <span
+              key={label}
               className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:border-[#2D3F3A] dark:bg-[#1A2421] dark:text-slate-300"
             >
-              {chip.label}
+              {label}
             </span>
           ))}
-        </div>
-      ) : interestTags.length > 0 ? (
-        <div className="mb-4 flex w-full flex-wrap justify-center gap-1.5">
-          {interestTags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:border-[#2D3F3A] dark:bg-[#1A2421] dark:text-slate-300"
-            >
-              {tag}
-            </span>
-          ))}
+          {moreChips > 0 ? (
+            <span className="text-[10px] font-bold text-slate-400">+{moreChips}</span>
+          ) : null}
         </div>
       ) : null}
 
-      <div
-        className="mt-auto flex w-full gap-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
+      {/* Actions — always visible (touch screens have no hover) */}
+      <footer
+        className="mt-auto flex items-center gap-2 border-t border-slate-100 pt-3 dark:border-[#2D3F3A]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={() => onOpenProfile(client)}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-900 transition-all hover:bg-slate-900 hover:text-white dark:border-[#D4AF37]/50 dark:bg-transparent dark:text-[#D4AF37] dark:hover:bg-[#D4AF37]/10"
+          className="flex flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white py-2 text-xs font-bold text-slate-900 transition-all hover:bg-slate-900 hover:text-white dark:border-[#D4AF37]/50 dark:bg-transparent dark:text-[#D4AF37] dark:hover:bg-[#D4AF37]/10"
         >
           {manageProfileLabel}
         </button>
@@ -280,7 +273,7 @@ export default function ClientCard({
             rel="noopener noreferrer"
             title="واتساب"
             aria-label={`واتساب ${displayName}`}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-300"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-300"
           >
             <MessageCircle className="h-4 w-4" aria-hidden />
           </a>
@@ -292,15 +285,9 @@ export default function ClientCard({
             targetTrip={client.target_trip}
             salesStage={client.sales_stage}
             compact
-            className="!h-11 !w-11 shrink-0 !rounded-full"
+            className="!h-9 !w-9 shrink-0 !rounded-full"
           />
         )}
-      </div>
-
-      <div
-        className="mt-2 flex items-center justify-center gap-1"
-        onClick={(e) => e.stopPropagation()}
-      >
         <button
           type="button"
           onClick={() => onEdit(client)}
@@ -325,7 +312,7 @@ export default function ClientCard({
             <Trash2 className="h-4 w-4" aria-hidden />
           )}
         </button>
-      </div>
+      </footer>
     </article>
   )
 }
