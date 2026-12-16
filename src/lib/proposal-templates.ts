@@ -258,12 +258,15 @@ export async function saveProposalTemplate(
     .single();
 
   if (error || !data) {
-    if (/does not exist|schema cache|relation/i.test(error?.message ?? '')) {
+    const msg = error?.message ?? '';
+    // Only a truly missing table gets the «run the SQL» hint; anything else (a missing column,
+    // permissions…) shows its real reason so it can be fixed.
+    if (/relation .*proposal_templates.* does not exist|could not find the table/i.test(msg)) {
       throw new Error(
         'جدول proposal_templates غير موجود — نفّذ supabase/sql/proposal_templates.sql في Supabase.',
       );
     }
-    throw new Error(error?.message || 'تعذر حفظ القالب.');
+    throw new Error(msg ? `تعذر حفظ القالب: ${msg}` : 'تعذر حفظ القالب.');
   }
 
   const mapped = mapTemplateRow(data as Record<string, unknown>);
