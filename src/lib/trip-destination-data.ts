@@ -1,6 +1,6 @@
 /**
  * وجهات ومدن نموذج «سجّل رحلتك» — يُستورد في العميل وفي Server Action.
- * قائمة حصرية: 22+ دولة (متزامنة مع جدول countries و useCountries)
+ * قائمة حصرية: 23+ دولة (متزامنة مع جدول countries و useCountries)
  */
 
 export type TripCityDef = {
@@ -199,6 +199,20 @@ export const TRIP_DESTINATIONS = [
     id: 'hungary',
     labelAr: 'المجر',
     cities: [{ id: 'budapest', labelAr: 'بودابست' }],
+  },
+  {
+    id: 'turkey',
+    labelAr: 'تركيا',
+    cities: [
+      { id: 'istanbul', labelAr: 'اسطنبول' },
+      { id: 'cappadocia', labelAr: 'كبادوكيا' },
+      { id: 'antalya', labelAr: 'أنطاليا' },
+      { id: 'trabzon', labelAr: 'طرابزون' },
+      { id: 'bursa', labelAr: 'بورصة' },
+      { id: 'sapanca', labelAr: 'سبانجا' },
+      { id: 'bodrum', labelAr: 'بودروم' },
+      { id: 'izmir', labelAr: 'إزمير' },
+    ],
   },
   {
     id: 'switzerland',

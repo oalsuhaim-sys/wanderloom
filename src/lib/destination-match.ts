@@ -13,6 +13,7 @@ const ALIASES: Partial<Record<TripCountryId, string[]>> = {
   netherlands: ['هولندا', 'Netherlands', 'Holland'],
   south_africa: ['جنوب أفريقيا', 'South Africa'],
   hungary: ['المجر', 'هنغاريا', 'Hungary'],
+  turkey: ['تركيا', 'Turkey', 'Türkiye', 'Turkiye', 'TR'],
   indonesia: ['إندونيسيا', 'بالي', 'Indonesia', 'Bali'],
   japan: ['اليابان', 'Japan'],
   china: ['الصين', 'China'],
@@ -100,6 +101,8 @@ const PLACE_EN: Record<string, string> = {
   'كيب تاون': 'Cape Town', جوهانسبرغ: 'Johannesburg', تورونتو: 'Toronto', فانكوفر: 'Vancouver', مونتريال: 'Montréal',
   أوتاوا: 'Ottawa', بانف: 'Banff', فيكتوريا: 'Victoria', كيبك: 'Québec', نياغارا: 'Niagara', ويسلر: 'Whistler',
   نيويورك: 'New York', 'لوس أنجلوس': 'Los Angeles', ميامي: 'Miami',
+  اسطنبول: 'Istanbul', إسطنبول: 'Istanbul', كبادوكيا: 'Cappadocia', كابادوكيا: 'Cappadocia', أنطاليا: 'Antalya',
+  طرابزون: 'Trabzon', بورصة: 'Bursa', سبانجا: 'Sapanca', بودروم: 'Bodrum', إزمير: 'İzmir',
 };
 const PLACE_EN_NORM = new Map(Object.entries(PLACE_EN).map(([k, v]) => [norm(k), v]));
 

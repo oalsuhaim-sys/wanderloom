@@ -697,7 +697,8 @@
       "sweden": "السويد",
       "russia": "روسيا",
       "hungary": "المجر",
-      "switzerland": "سويسرا"
+      "switzerland": "سويسرا",
+      "turkey": "تركيا"
     },
     "cities": {
       "japan": {
@@ -802,6 +803,16 @@
         "geneva": "جنيف",
         "interlaken": "إنترلاكن",
         "zermatt": "زيرمات"
+      },
+      "turkey": {
+        "istanbul": "اسطنبول",
+        "cappadocia": "كبادوكيا",
+        "antalya": "أنطاليا",
+        "trabzon": "طرابزون",
+        "bursa": "بورصة",
+        "sapanca": "سبانجا",
+        "bodrum": "بودروم",
+        "izmir": "إزمير"
       }
     }
   },

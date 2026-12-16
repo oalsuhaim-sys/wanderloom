@@ -99,6 +99,7 @@ const COUNTRY_ENGLISH_ALIASES: Record<string, string[]> = {
   sweden: ['Sweden', 'SE'],
   russia: ['Russia', 'RU'],
   hungary: ['Hungary', 'HU'],
+  turkey: ['Turkey', 'Türkiye', 'Turkiye', 'TR'],
   switzerland: ['Switzerland', 'CH'],
 };
 
