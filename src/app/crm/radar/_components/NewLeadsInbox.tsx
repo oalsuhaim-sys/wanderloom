@@ -972,7 +972,7 @@ export function NewLeadsInbox({
             <span className="text-xs font-bold text-slate-700">جاري تحميل رادار الطلبات...</span>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {(() => {
               const meetingCards = [
                 ...(demoMeeting ? [demoMeeting] : []),
@@ -1004,47 +1004,52 @@ export function NewLeadsInbox({
               return (
               <article
                 key={lead.id}
-                className="max-w-sm space-y-4 rounded-[28px] border border-slate-200/80 bg-white p-6 shadow-sm transition-all hover:shadow-md"
+                className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-[#C59B4B]/50 hover:shadow-md"
               >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`rounded-lg px-3 py-1 text-[11px] font-bold ${
-                        panel !== 'meetings' && lead.dna_stage === 'complete'
-                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                          : 'bg-[#F2E8D7] text-[#8C6D2D]'
-                      }`}
-                    >
-                      {panel === 'meetings'
-                        ? '📅 موعد مجدول (Cal)'
-                        : `${lead.dna_stage === 'complete' ? '✓ ' : lead.dna_stage === 'awaiting' ? '⏳ ' : ''}${lead.dna_status || 'DNA جاهز'}`}
-                    </span>
-                    <h3 className="text-xl font-bold text-[#111827]">{lead.name}</h3>
+                {/* Header: who + where they are in the flow */}
+                <header className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-bold leading-snug text-[#111827]" title={lead.name}>
+                      {lead.name}
+                    </h3>
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">وصل {lead.created_at}</p>
                   </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                      panel !== 'meetings' && lead.dna_stage === 'complete'
+                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                        : 'bg-[#F2E8D7] text-[#8C6D2D]'
+                    }`}
+                  >
+                    {panel === 'meetings'
+                      ? 'موعد مجدول'
+                      : `${lead.dna_stage === 'complete' ? '✓ ' : lead.dna_stage === 'awaiting' ? '⏳ ' : ''}${lead.dna_status || 'DNA جاهز'}`}
+                  </span>
+                </header>
 
-                  <div className="flex items-center justify-end gap-2 text-xs">
-                    <span className="font-mono text-[11px] text-slate-400">{lead.created_at}</span>
-                    {wa ? (
-                      <a
-                        href={whatsAppHref(wa)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#E8F8F0] px-3 py-1 text-xs font-bold text-[#10B981]"
-                        dir="ltr"
-                      >
-                        <span className="text-sm">💬</span>
-                        <span>{lead.phone}</span>
-                      </a>
-                    ) : (
-                      <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-400">
-                        بدون رقم
-                      </span>
-                    )}
+                {/* Key facts at a glance — cities, preferences and the rest are in «التفاصيل» */}
+                <dl className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-200/70 rounded-xl bg-[#FDFBF7] py-2 text-center">
+                  <div className="min-w-0 px-2">
+                    <dt className="text-[10px] font-semibold text-slate-400">الوجهة</dt>
+                    <dd className="mt-0.5 truncate text-xs font-bold text-[#8C6D2D]" title={radarCountriesLine(lead.destinations)}>
+                      {radarCountriesLine(lead.destinations) || '—'}
+                    </dd>
                   </div>
-                </div>
+                  <div className="min-w-0 px-2">
+                    <dt className="text-[10px] font-semibold text-slate-400">{lead.meeting_date ? 'الموعد' : 'السفر'}</dt>
+                    <dd className="mt-0.5 truncate text-xs font-bold text-[#111827]">
+                      {lead.meeting_date || lead.travel_date || '—'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0 px-2">
+                    <dt className="text-[10px] font-semibold text-slate-400">المسافرون</dt>
+                    <dd className="mt-0.5 text-xs font-bold text-[#111827]">{lead.passengers_count || 2}</dd>
+                  </div>
+                </dl>
 
                 {panel !== 'meetings' && lead.dna_url && lead.dna_stage === 'awaiting' ? (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#FFFBF0] px-3 py-2">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#FFFBF0] px-3 py-1.5">
+                    <span className="shrink-0 text-[11px] font-bold text-[#C59B4B]">🧬 رابط DNA</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1059,73 +1064,57 @@ export function NewLeadsInbox({
                       <Copy className="h-3 w-3 text-slate-400" aria-hidden />
                       نسخ
                     </button>
-                    <a
-                      href={lead.dna_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      dir="ltr"
-                      className="min-w-0 truncate text-left font-mono text-[11px] font-semibold text-[#8C6D2D] underline-offset-2 hover:underline"
-                      title={lead.dna_url}
-                    >
-                      {lead.dna_url.replace(/^https?:\/\//, '')}
-                    </a>
-                    <span className="shrink-0 text-[11px] font-bold text-[#C59B4B]">🧬 رابط DNA</span>
                   </div>
                 ) : null}
 
-                <hr className="border-slate-100" />
-
-                <div className="space-y-2.5 rounded-2xl border border-slate-200/60 bg-[#FDFBF7] p-4 text-right text-xs">
-                  <div className="flex items-center justify-between gap-2 pb-1">
-                    <span
-                      className={`rounded-md px-2.5 py-0.5 text-[10px] font-bold ${
-                        lead.opt_in ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-rose-100 text-rose-700'
-                      }`}
-                    >
-                      {lead.photography_consent}
-                    </span>
-                    <span className="font-bold text-[#111827]">📷 التصوير:</span>
-                  </div>
-                  {/* Compact card: country only — cities and preferences are in «عرض التفاصيل». */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate font-bold text-[#8C6D2D]">
-                      {radarCountriesLine(lead.destinations) || '—'}
-                    </span>
-                    <span className="shrink-0 font-bold text-[#C59B4B]">📍 الوجهة:</span>
-                  </div>
-
-                  <div className="space-y-1 pt-1 font-medium text-slate-600">
-                    <p>👥 العدد: {lead.passengers_count || 2} مسافر</p>
-                    <p>
-                      📞 الحجز:{' '}
-                      <span className="font-bold text-[#111827]">{lead.booking_status}</span>
-                    </p>
-                    {lead.meeting_date ? (
-                      <p className="font-bold text-[#8C6D2D]">🗓️ الموعد: {lead.meeting_date}</p>
+                {/* Footer: contact + consent + the one primary action */}
+                <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {wa ? (
+                      <a
+                        href={whatsAppHref(wa)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#E8F8F0] px-2.5 py-1 text-[11px] font-bold text-[#0E9F6E]"
+                        dir="ltr"
+                        title="واتساب"
+                      >
+                        <span aria-hidden>💬</span>
+                        <span>{lead.phone}</span>
+                      </a>
                     ) : (
-                      <p>📅 السفر: {lead.travel_date}</p>
+                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-400">
+                        بدون رقم
+                      </span>
                     )}
+                    <span
+                      className={`rounded-full px-2 py-1 text-[10px] font-bold ${
+                        lead.opt_in ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-rose-50 text-rose-700'
+                      }`}
+                      title={`التصوير: ${lead.photography_consent}`}
+                    >
+                      📷 {lead.opt_in ? 'موافق' : 'غير موافق'}
+                    </span>
                   </div>
-                </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedLead(lead)}
+                    className="shrink-0 rounded-xl bg-[#C59B4B] px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-[#B2883A]"
+                  >
+                    التفاصيل
+                  </button>
+                </footer>
 
                 {isGroupLead && lead.source ? (
                   <button
                     type="button"
                     disabled={isBusyApprove}
                     onClick={() => void handleQuickGroupApprove(lead.source!.id)}
-                    className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     {isBusyApprove ? 'جارٍ الترحيل...' : 'موافقة وترحيل'}
                   </button>
                 ) : null}
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedLead(lead)}
-                  className="w-full rounded-2xl bg-[#C59B4B] py-3.5 text-center text-xs font-bold text-slate-900 shadow-sm transition-all hover:bg-[#B2883A]"
-                >
-                  عرض التفاصيل
-                </button>
               </article>
             );
               });
