@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { canonicalTripCountryId } from '@/lib/destination-match';
 import { TRIP_DESTINATIONS, type TripCountryDef } from '@/lib/trip-destination-data';
 import { isPlacesCoordinateSchemaError } from '@/lib/places-proximity';
 import type { PlaceBankRow } from '@/types/place';
@@ -443,6 +444,20 @@ export async function getPlacesBankDestinations(
     }
 
     if (data.length < pageSize) break;
+  }
+
+  // Every curated destination (TRIP_DESTINATIONS) is always selectable — with its main cities —
+  // even before the bank has places for it (e.g. a newly added country). Countries the bank already
+  // has keep their bank cities only, so no duplicate city spellings appear.
+  const present = new Set<string>();
+  for (const label of map.keys()) {
+    present.add(resolvePlacesBankCountryMeta(label).id);
+    const canonical = canonicalTripCountryId(label);
+    if (canonical) present.add(canonical);
+  }
+  for (const country of TRIP_DESTINATIONS) {
+    if (present.has(country.id)) continue;
+    map.set(country.labelAr, new Set(country.cities.map((c) => c.labelAr)));
   }
 
   const countries = [...map.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
