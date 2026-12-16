@@ -8,7 +8,7 @@ import {
   Droppable,
   type DropResult,
 } from '@hello-pangea/dnd';
-import { CalendarDays, Clock, Loader2, MapPin, RefreshCw, Rocket, Settings, Trash2, UserRound } from 'lucide-react';
+import { CalendarDays, Clock, FileText, Loader2, MapPin, RefreshCw, Rocket, Settings, Trash2, UserRound } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import {
@@ -25,6 +25,7 @@ import {
   leadKanbanColumnToneClass,
   type LeadKanbanColumnId,
 } from '@/lib/leads-kanban';
+import { buildQuotationNewFromLeadPath } from '@/lib/crm-quotations';
 import { subscribeCrmRealtimeRefresh } from '@/lib/crm-realtime-events';
 import { instantDnaStage, instantDnaStageLabel } from '@/lib/instant-dna-status';
 import { supabase } from '@/lib/supabase';
@@ -120,6 +121,27 @@ function KanbanCard({
   const itineraryHref = lead.linkedItineraryId
     ? `/crm/itineraries/${encodeURIComponent(lead.linkedItineraryId)}/edit`
     : '/crm/itineraries';
+  const isQuoteStage = lead.kanbanStatus === 'quote_stage';
+  /** «إنشاء عرض سعر»: opens the quote builder already linked to this request and client. */
+  const quoteHref = (() => {
+    const start = String(lead.travel_date ?? '').slice(0, 10);
+    let end = '';
+    const days = Number(lead.travel_days) || 0;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(start) && days > 0) {
+      const d = new Date(`${start}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + days - 1);
+      end = d.toISOString().slice(0, 10);
+    }
+    return buildQuotationNewFromLeadPath({
+      leadId: lead.id,
+      clientId: lead.client_id ?? null,
+      clientName: lead.full_name,
+      destination: destination && destination !== '—' ? destination : '',
+      tripTitle: destination && destination !== '—' ? `رحلة ${destination} — ${lead.full_name}` : '',
+      startDate: start || null,
+      endDate: end || null,
+    });
+  })();
 
   const handlePostpone = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -339,6 +361,18 @@ function KanbanCard({
                 </button>
               ) : null}
             </div>
+          ) : null}
+
+          {isQuoteStage ? (
+            <Link
+              href={quoteHref}
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#C5A059] px-3 py-2 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#B08D4A]"
+              onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden />
+              إنشاء عرض سعر
+            </Link>
           ) : null}
 
           {missingRoute ? (
