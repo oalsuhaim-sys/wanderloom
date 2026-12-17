@@ -51,4 +51,6 @@ create policy "proposal_templates_delete_authenticated"
   to authenticated
   using (true);
 
+grant select, insert, update, delete on public.proposal_templates to authenticated;
+
 notify pgrst, 'reload schema';
