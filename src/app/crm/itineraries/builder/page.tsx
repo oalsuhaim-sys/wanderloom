@@ -64,6 +64,7 @@ import { ItineraryTemplateManager } from '@/app/crm/itineraries/_components/Itin
 import {
   applyTemplatesToBuilder,
   buildTemplateFlightDetails,
+  deleteItineraryTemplate,
   fetchItineraryTemplates,
   saveItineraryTemplate,
   type ItineraryTemplateRow,
@@ -1218,6 +1219,20 @@ function ItineraryBuilderPageContent() {
     [allSuppliers, tripCountries, tripCities, geographyDestinationLabel],
   );
 
+  const handleDeleteTemplate = useCallback(
+    async (template: ItineraryTemplateRow) => {
+      if (!supabase) return;
+      try {
+        await deleteItineraryTemplate(supabase, template);
+        setTemplates((prev) => prev.filter((t) => t.id !== template.id));
+        setSaveNotice(`تم حذف القالب «${template.title}».`);
+      } catch (e) {
+        setSaveNotice(e instanceof Error ? e.message : 'تعذر حذف القالب.');
+      }
+    },
+    [],
+  );
+
   const handleApplyTemplates = useCallback(
     (options: {
       templateIds: string[];
@@ -1950,6 +1965,7 @@ function ItineraryBuilderPageContent() {
           currentDayCount={itineraryDays.length}
           availableTemplates={templates}
           onApply={handleApplyTemplates}
+          onDelete={handleDeleteTemplate}
         />
 
         <div className="flex flex-col gap-3 rounded-3xl border border-slate-200 bg-white p-5 text-slate-800 shadow-sm">
