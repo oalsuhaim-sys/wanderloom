@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Loader2, Lock, MapPin, MessageCircle, Printer, Sparkles, Upload } from 'lucide-react';
+import { Check, Copy, Loader2, Lock, MapPin, MessageCircle, Printer, Sparkles, Ticket, Upload } from 'lucide-react';
 
 import { useLanguage } from '@/context/LanguageContext';
 import { supabase } from '@/lib/supabase';
@@ -248,7 +248,7 @@ export function TailorPlanView({ token }: { token: string }) {
 
         {plan.slots.map((slot) => {
           const day = dayByNumber.get(slot.dayNumber);
-          if (day) return <DayCard key={slot.dayNumber} day={day} slot={slot} label={p.dayLabel(slot.dayNumber)} cityName={cityName(slot.city)} openMap={p.openMap} />;
+          if (day) return <DayCard key={slot.dayNumber} day={day} slot={slot} label={p.dayLabel(slot.dayNumber)} cityName={cityName(slot.city)} openMap={p.openMap} booking={p.booking} />;
           return null;
         })}
 
@@ -360,7 +360,23 @@ export function TailorPlanView({ token }: { token: string }) {
   );
 }
 
-function DayCard({ day, slot, label, cityName, openMap }: { day: TailorDay; slot: TailorDaySlot; label: string; cityName: string; openMap: string }) {
+type BookingCopy = { tickets: string; table: string; needsTickets: string; needsTable: string };
+
+function DayCard({
+  day,
+  slot,
+  label,
+  cityName,
+  openMap,
+  booking,
+}: {
+  day: TailorDay;
+  slot: TailorDaySlot;
+  label: string;
+  cityName: string;
+  openMap: string;
+  booking: BookingCopy;
+}) {
   return (
     <article className="relative overflow-hidden rounded-[24px] border border-[#9C7A3C]/28 bg-white p-5 shadow-[0_24px_50px_-36px_rgba(28,46,58,0.6)] sm:p-7 print:break-inside-avoid print:shadow-none">
       <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-[#D9B238]" />
@@ -396,6 +412,24 @@ function DayCard({ day, slot, label, cityName, openMap }: { day: TailorDay; slot
                   <span dir="auto">{stop.placeName}</span>
                   <span className="text-[#9C7A3C] print:hidden">· {openMap}</span>
                 </a>
+              ) : null}
+              {stop.bookingType ? (
+                stop.bookingUrl ? (
+                  <a
+                    href={stop.bookingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ms-2 mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#1C2E3A] px-3 py-1 text-xs font-black text-white hover:bg-[#2a4253]"
+                  >
+                    <Ticket className="h-3.5 w-3.5 text-[#D9B238]" aria-hidden />
+                    {stop.bookingType === 'table' ? booking.table : booking.tickets}
+                  </a>
+                ) : (
+                  <span className="ms-2 mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#E8E1D3] px-3 py-1 text-xs font-black text-[#1C2E3A]">
+                    <Ticket className="h-3.5 w-3.5 text-[#B8921E]" aria-hidden />
+                    {stop.bookingType === 'table' ? booking.needsTable : booking.needsTickets}
+                  </span>
+                )
               ) : null}
             </div>
           </li>

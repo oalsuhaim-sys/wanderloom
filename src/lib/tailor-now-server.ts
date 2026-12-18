@@ -138,6 +138,8 @@ type PlaceRow = {
   branch_name?: string | null;
   latitude?: number | string | null;
   longitude?: number | string | null;
+  booking_type?: string | null;
+  booking_url?: string | null;
 };
 
 let enabledCache: { at: number; value: boolean } | null = null;
@@ -492,7 +494,21 @@ Rules:
 - Last day of the trip: keep the evening light.
 - Voice: warm, refined, specific. Do not mention artificial intelligence, models, algorithms, or that a person/expert wrote the plan. Do not use the words «باقة», «عرض», «خصم», «تنظيم رحلات».`;
 
-type Candidate = GeoCandidate & { distanceKm?: number | null };
+type Candidate = GeoCandidate & {
+  distanceKm?: number | null;
+  bookingType?: 'tickets' | 'table';
+  bookingUrl?: string;
+};
+
+function bookingTypeOf(raw: unknown): 'tickets' | 'table' | undefined {
+  const v = String(raw ?? '').trim().toLowerCase();
+  return v === 'tickets' || v === 'table' ? v : undefined;
+}
+
+function safeBookingUrl(raw: unknown): string | undefined {
+  const u = str(raw, 600);
+  return /^https?:\/\//i.test(u) ? u : undefined;
+}
 
 const INTEREST_HINTS: Record<string, string[]> = {
   culture: ['museum', 'temple', 'palace', 'history', 'متحف', 'معبد', 'قصر', 'تاريخ', 'heritage'],
@@ -526,11 +542,21 @@ function shuffle<T>(list: T[]): T[] {
   return a;
 }
 
+const POOL_SELECT_BOOKING =
+  'id, name, name_en, country, city, category, sub_tag, rating, tip_ar, map_url, is_active, branch_name, latitude, longitude, booking_type, booking_url';
 const POOL_SELECT = 'id, name, name_en, country, city, category, sub_tag, rating, tip_ar, map_url, is_active, branch_name, latitude, longitude';
 const POOL_SELECT_LEAN = 'id, name, name_en, country, city, category, sub_tag, rating, tip_ar, map_url, is_active';
 
 async function fetchCityPool(row: TailorPlanRow, city: string): Promise<Candidate[]> {
-  const full = await admin().from('places').select(POOL_SELECT).eq('city', city).limit(3000);
+  let full: { data: unknown[] | null; error: { message: string } | null } = await admin()
+    .from('places')
+    .select(POOL_SELECT_BOOKING)
+    .eq('city', city)
+    .limit(3000);
+  if (full.error && /column|does not exist|schema cache/i.test(full.error.message ?? '')) {
+    // Before places_booking.sql
+    full = await admin().from('places').select(POOL_SELECT).eq('city', city).limit(3000);
+  }
   let data: unknown[] | null = full.data;
   let error = full.error;
   if (error && /column|does not exist|schema cache/i.test(error.message ?? '')) {
@@ -562,6 +588,9 @@ async function fetchCityPool(row: TailorPlanRow, city: string): Promise<Candidat
       rating: rating != null && rating > 0 && rating <= 5 ? rating : null,
       area: str(p.branch_name, 60),
       point: placePoint(p),
+      ...(bookingTypeOf(p.booking_type)
+        ? { bookingType: bookingTypeOf(p.booking_type), bookingUrl: safeBookingUrl(p.booking_url) }
+        : {}),
     };
   });
 }
@@ -743,7 +772,13 @@ export function parseDayResponse(
       notes: str(s.notes, 600),
       category: place?.category ?? beat.cat[0],
       ...(place
-        ? { placeId: place.id, placeName: place.name, mapsUrl: place.mapsUrl }
+        ? {
+            placeId: place.id,
+            placeName: place.name,
+            mapsUrl: place.mapsUrl,
+            ...(place.bookingType ? { bookingType: place.bookingType } : {}),
+            ...(place.bookingType && place.bookingUrl ? { bookingUrl: place.bookingUrl } : {}),
+          }
         : fallbackSpot(str(s.place_name, 120), slot.city)),
     });
   });
@@ -1065,6 +1100,10 @@ function sanitizeStaffDay(raw: unknown, slot: TailorDaySlot): TailorDay | null {
       category: str(st.category, 4) || 'o',
       ...(placeName ? { placeName, ...(mapsUrl ? { mapsUrl } : {}) } : {}),
       ...(placeName && placeId ? { placeId } : {}),
+      ...(bookingTypeOf(st.bookingType) ? { bookingType: bookingTypeOf(st.bookingType) } : {}),
+      ...(bookingTypeOf(st.bookingType) && safeBookingUrl(st.bookingUrl)
+        ? { bookingUrl: safeBookingUrl(st.bookingUrl) }
+        : {}),
     });
   }
   if (!stops.length) return null;
@@ -1144,15 +1183,19 @@ export async function saveTailorDaysByStaff(planId: string, daysInput: unknown, 
 /** Places-bank search for the editor, limited to the plan's country and (optionally) one city. */
 export async function searchPlacesForStaff(row: TailorPlanRow, city: string, q: string) {
   const term = str(q, 80).replace(/[%,()]/g, ' ').trim();
-  let query = admin()
-    .from('places')
-    .select('id, name, name_en, country, city, category, sub_tag, rating, map_url, is_active')
-    .limit(40);
-  if (city) query = query.eq('city', city);
-  if (term) query = query.or(`name.ilike.%${term}%,name_en.ilike.%${term}%,sub_tag.ilike.%${term}%`);
-  const { data, error } = await query;
+  const run = (columns: string) => {
+    let query = admin().from('places').select(columns).limit(40);
+    if (city) query = query.eq('city', city);
+    if (term) query = query.or(`name.ilike.%${term}%,name_en.ilike.%${term}%,sub_tag.ilike.%${term}%`);
+    return query;
+  };
+  const base = 'id, name, name_en, country, city, category, sub_tag, rating, map_url, is_active';
+  let { data, error } = await run(`${base}, booking_type, booking_url`);
+  if (error && /column|does not exist|schema cache/i.test(error.message ?? '')) {
+    ({ data, error } = await run(base)); // before places_booking.sql
+  }
   if (error) throw error;
-  return ((data ?? []) as PlaceRow[])
+  return ((data ?? []) as unknown as PlaceRow[])
     .filter(
       (p) =>
         p.is_active !== false &&
@@ -1171,6 +1214,9 @@ export async function searchPlacesForStaff(row: TailorPlanRow, city: string, q: 
         tag: str(p.sub_tag, 60),
         rating: rating != null && rating > 0 && rating <= 5 ? rating : null,
         mapsUrl: str(p.map_url) || `https://www.google.com/maps/search/${encodeURIComponent(`${name} ${p.city ?? ''}`)}`,
+        ...(bookingTypeOf(p.booking_type)
+          ? { bookingType: bookingTypeOf(p.booking_type), bookingUrl: safeBookingUrl(p.booking_url) }
+          : {}),
       };
     });
 }

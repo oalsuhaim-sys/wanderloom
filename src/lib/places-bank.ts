@@ -16,13 +16,15 @@ export const PLACES_BANK_TABLE = 'places';
 
 /** أعمدة قائمة البنك — لا تستخدم select('*') في واجهات التصفح */
 export const PLACES_BANK_LIST_SELECT =
-  'id, name, country, city, branch_name, map_url, maps_url, category, image_url, sub_tag, latitude, longitude';
+  'id, name, country, city, branch_name, map_url, maps_url, category, image_url, sub_tag, latitude, longitude, booking_type, booking_url';
 export const PLACES_BANK_LIST_SELECT_MINIMAL =
   'id, name, country, city, category, image_url, sub_tag';
 
 /** Progressive selects when optional columns are missing from schema */
 const PLACES_BANK_SELECT_FALLBACKS = [
   PLACES_BANK_LIST_SELECT,
+  // Before places_booking.sql
+  'id, name, country, city, branch_name, map_url, maps_url, category, image_url, sub_tag, latitude, longitude',
   'id, name, country, city, branch_name, map_url, category, image_url, sub_tag, latitude, longitude',
   'id, name, country, city, category, image_url, sub_tag, latitude, longitude',
   PLACES_BANK_LIST_SELECT_MINIMAL,

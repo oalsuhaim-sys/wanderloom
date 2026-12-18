@@ -24,6 +24,9 @@ const categoryOptions = [
   { id: 'h', label: PLACES_BANK_CATEGORIES.h },
 ]
 
+/** قيمة خاصة في قائمة التصنيف: الأماكن اللي تحتاج تذاكر أو حجز طاولة */
+const BOOKING_FILTER = '__booking'
+
 function categoryLabel(id: string | null | undefined): string {
   const found = categoryOptions.find((o) => o.id === id)
   return found?.label ?? String(id ?? 'أخرى')
@@ -130,10 +133,14 @@ export default function VaultPage() {
     if (search) q = q.ilike('name', '%' + search + '%')
     if (filterCountry) q = q.eq('country', filterCountry)
     if (filterCity) q = q.eq('city', filterCity)
-    if (filterCat) q = q.eq('category', filterCat)
-    const { data, count } = await q
+    if (filterCat === BOOKING_FILTER) q = q.not('booking_type', 'is', null)
+    else if (filterCat) q = q.eq('category', filterCat)
+    const { data, count, error } = await q
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
       .order('name')
+    if (error && filterCat === BOOKING_FILTER) {
+      setOpNotice({ type: 'err', text: 'فلتر الحجز يحتاج تنفيذ places_booking.sql في Supabase أولاً.' })
+    }
     if (data) setPlaces(data)
     if (count !== null) setTotal(count)
     setLoading(false)
@@ -199,7 +206,7 @@ export default function VaultPage() {
       country: filterCountry,
       city: filterCity,
       sub_tag: '',
-      category: filterCat || 'o',
+      category: filterCat && filterCat !== BOOKING_FILTER ? filterCat : 'o',
     })
     setAdding(true)
   }
@@ -344,6 +351,7 @@ export default function VaultPage() {
               {opt.label}
             </option>
           ))}
+          <option value={BOOKING_FILTER}>🎟️ يحتاج حجز مسبق</option>
         </select>
       </div>
 
@@ -383,6 +391,11 @@ export default function VaultPage() {
                 <span className="mt-2 inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[10px] font-bold text-[#8C6D2D]">
                   {categoryLabel(p.category)}
                 </span>
+                {p.booking_type === 'tickets' || p.booking_type === 'table' ? (
+                  <span className="mt-2 ms-1 inline-block rounded-full border border-[#1A3B2A]/20 bg-[#1A3B2A]/5 px-3 py-1 text-[10px] font-bold text-[#1A3B2A] dark:text-emerald-300">
+                    {p.booking_type === 'table' ? '🍽️ يحتاج حجز طاولة' : '🎟️ يحتاج تذاكر'}
+                  </span>
+                ) : null}
 
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-1">
                   <button

@@ -37,7 +37,17 @@ type StaffPlan = {
 type EditStop = TailorStop & { _k: string };
 type EditDay = Omit<TailorDay, 'stops'> & { stops: EditStop[] };
 
-type PlaceHit = { id: string; name: string; placeName: string; category: string; tag: string; rating: number | null; mapsUrl: string };
+type PlaceHit = {
+  id: string;
+  name: string;
+  placeName: string;
+  category: string;
+  tag: string;
+  rating: number | null;
+  mapsUrl: string;
+  bookingType?: 'tickets' | 'table';
+  bookingUrl?: string;
+};
 
 const BEATS_AR = ['الإفطار', 'جولة الحي', 'القهوة المختصة', 'المعلم والتجربة', 'الغداء', 'المنطقة الليلية', 'العشاء'];
 const BEATS_EN = ['Breakfast', 'Neighbourhood walk', 'Specialty coffee', 'Highlight & experience', 'Lunch', 'Evening district', 'Dinner'];
@@ -75,6 +85,8 @@ function stripKeys(day: EditDay): TailorDay {
       ...(s.placeId ? { placeId: s.placeId } : {}),
       ...(s.placeName ? { placeName: s.placeName } : {}),
       ...(s.mapsUrl ? { mapsUrl: s.mapsUrl } : {}),
+      ...(s.bookingType ? { bookingType: s.bookingType } : {}),
+      ...(s.bookingType && s.bookingUrl ? { bookingUrl: s.bookingUrl } : {}),
     })),
   };
 }
@@ -365,7 +377,7 @@ export default function TailorPlanEditor() {
                       <button
                         type="button"
                         className={btn}
-                        onClick={() => updateStop(stop._k, { placeName: undefined, mapsUrl: undefined, placeId: undefined })}>
+                        onClick={() => updateStop(stop._k, { placeName: undefined, mapsUrl: undefined, placeId: undefined, bookingType: undefined, bookingUrl: undefined })}>
                         <X className="h-3.5 w-3.5" aria-hidden /> بدون مكان
                       </button>
                     ) : null}
@@ -376,7 +388,7 @@ export default function TailorPlanEditor() {
                       planId={plan.id}
                       city={day.city}
                       onPick={(p) => {
-                        updateStop(stop._k, { placeId: p.id, placeName: p.placeName, mapsUrl: p.mapsUrl, category: p.category });
+                        updateStop(stop._k, { placeId: p.id, placeName: p.placeName, mapsUrl: p.mapsUrl, category: p.category, bookingType: p.bookingType, bookingUrl: p.bookingUrl });
                         setPicker(null);
                       }}
                       onClose={() => setPicker(null)}

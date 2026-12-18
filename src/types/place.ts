@@ -17,6 +17,9 @@ export type PlaceBankRow = {
   lng?: number | string | null;
   latitude?: number | string | null;
   longitude?: number | string | null;
+  /** الحجز المسبق: tickets / table — ينتقل للمحطة عند إضافتها للمسار */
+  booking_type?: string | null;
+  booking_url?: string | null;
   /** أنواع الغرف — للفنادق (category = h) */
   room_types?: string[] | null;
 };
