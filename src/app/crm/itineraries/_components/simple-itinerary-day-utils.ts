@@ -36,6 +36,10 @@ export type SimpleItineraryPlace = {
   transportDuration?: string;
   /** حالة سداد المورد — للموظف فقط */
   supplierPaid?: boolean;
+  /** يحتاج حجز مسبق: تذاكر أو طاولة — يظهر للموظف والعميل */
+  booking_type?: StopBookingType;
+  /** رابط صفحة الحجز / التذاكر الرسمية */
+  booking_url?: string;
   _dragId: string;
   [key: string]: unknown;
 };
@@ -66,6 +70,60 @@ export function placeImageUrlToStopPayload(imageUrl: string | undefined): Record
   const trimmed = String(imageUrl ?? '').trim();
   if (!trimmed) return {};
   return { image_url: trimmed, photo: trimmed };
+}
+
+export type StopBookingType = 'tickets' | 'table';
+
+export const STOP_BOOKING_TYPES: { value: StopBookingType; label: string; icon: string }[] = [
+  { value: 'tickets', label: 'تذاكر', icon: '🎟️' },
+  { value: 'table', label: 'حجز طاولة', icon: '🍽️' },
+];
+
+export function normalizeStopBookingType(raw: unknown): StopBookingType | undefined {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (v === 'tickets' || v === 'ticket') return 'tickets';
+  if (v === 'table' || v === 'restaurant' || v === 'reservation') return 'table';
+  return undefined;
+}
+
+/** قراءة بيانات الحجز من JSON محفوظ (places أو itinerary_stops) */
+export function readPlaceBookingFromStop(raw: Record<string, unknown>): {
+  booking_type?: StopBookingType;
+  booking_url?: string;
+} {
+  const booking_url = String(raw.booking_url ?? '').trim() || undefined;
+  let booking_type = normalizeStopBookingType(raw.booking_type);
+  if (!booking_type && (raw.booking_required === true || booking_url)) booking_type = 'tickets';
+  return { booking_type, booking_url };
+}
+
+/** كتابة بيانات الحجز في payload المحطة */
+export function placeBookingToStopPayload(p: {
+  booking_type?: unknown;
+  booking_url?: unknown;
+}): Record<string, string | boolean> {
+  const type = normalizeStopBookingType(p.booking_type);
+  const url = String(p.booking_url ?? '').trim();
+  if (!type && !url) return {};
+  return {
+    booking_required: true,
+    booking_type: type ?? 'tickets',
+    ...(url ? { booking_url: url } : {}),
+  };
+}
+
+/** رابط يوصل لصفحة الحجز: الرابط المحفوظ، وإلا بحث مباشر عن صفحة الحجز الرسمية */
+export function stopBookingHref(p: {
+  booking_type?: unknown;
+  booking_url?: unknown;
+  name?: unknown;
+  city?: unknown;
+}): string {
+  const url = String(p.booking_url ?? '').trim();
+  if (url) return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  const kind = normalizeStopBookingType(p.booking_type) === 'table' ? 'reservation' : 'official tickets';
+  const q = [p.name, p.city, kind].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ');
+  return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 }
 
 export const TRANSPORT_MODES = [
@@ -140,12 +198,15 @@ export function withTransportDefaults(place: Record<string, unknown>): SimpleIti
     place.visit_time ?? place.time_slot ?? place.time ?? '',
   ).trim();
   const image_url = readPlaceImageUrlFromStop(place);
+  const booking = readPlaceBookingFromStop(place);
 
   return {
     ...place,
     _dragId: dragId,
     visit_time,
     ...(image_url ? { image_url } : { image_url: undefined }),
+    booking_type: booking.booking_type,
+    booking_url: booking.booking_url,
     transportToNext: (place.transportToNext as string | undefined) ?? 'سيارة',
     transportDuration: (place.transportDuration as string | undefined) ?? '',
     supplierPaid:

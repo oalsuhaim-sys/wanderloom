@@ -7,6 +7,7 @@ import { Plus, Trash2 } from 'lucide-react';
 
 import { CrmSlideOver, CRM_DRAWER_SAVE } from '@/app/crm/_components/CrmSlideOver';
 import SimpleItineraryDayCard from '@/app/crm/itineraries/_components/SimpleItineraryDayCard';
+import type { StopBookingPatch } from '@/app/crm/itineraries/_components/SimpleItineraryDayCard';
 import {
   type SimpleItineraryDay,
 } from '@/app/crm/itineraries/_components/simple-itinerary-day-utils';
@@ -38,6 +39,7 @@ type Props = {
   onUpdateVisitTime: (dayId: number, placeIndex: number, visit_time: string) => void;
   onUpdatePlaceNotes: (dayId: number, placeIndex: number, notes: string) => void;
   onUpdatePlaceImageUrl: (dayId: number, placeIndex: number, imageUrl: string) => void;
+  onUpdatePlaceBooking?: (dayId: number, placeIndex: number, patch: StopBookingPatch) => void;
   dayDroppableId: (dayId: number) => string;
   supplierBrief?: SupplierBriefClientContext | null;
   predictiveWishContext?: PredictiveWishContext | null;
@@ -65,6 +67,7 @@ export default function SimpleItineraryDayPlanner({
   onUpdateVisitTime,
   onUpdatePlaceNotes,
   onUpdatePlaceImageUrl,
+  onUpdatePlaceBooking,
   dayDroppableId,
   supplierBrief,
   predictiveWishContext,
@@ -270,6 +273,7 @@ export default function SimpleItineraryDayPlanner({
             onUpdateVisitTime={onUpdateVisitTime}
             onUpdatePlaceNotes={onUpdatePlaceNotes}
             onUpdatePlaceImageUrl={onUpdatePlaceImageUrl}
+            onUpdatePlaceBooking={onUpdatePlaceBooking}
             dayDroppableId={dayDroppableId}
             supplierBrief={supplierBrief}
             tripStartDate={tripStartDate}

@@ -61,6 +61,8 @@ export type PublicItineraryActivity = {
   bookingUrl: string | null
   /** نص booking_url الخام من المحطة — للتحقق الشرطي في واجهة العميل */
   booking_url: string | null
+  /** المحطة تحتاج حجز مسبق: تذاكر أو طاولة (من stop.booking_type) */
+  bookingType?: 'tickets' | 'table' | null
   /** رابط Google Maps من stop.google_maps_url / maps_url */
   googleMapsUrl: string | null
   lat: number | null
@@ -823,6 +825,16 @@ function pickStopBookingUrl(obj: Record<string, unknown> | null): string | null 
   return normalizeHttpUrl(pickStr(obj, ['booking_url']))
 }
 
+/** نوع الحجز المسبق للمحطة — tickets / table أو null */
+export function pickStopBookingType(obj: Record<string, unknown> | null): 'tickets' | 'table' | null {
+  if (!obj) return null
+  const v = pickStr(obj, ['booking_type']).toLowerCase()
+  if (v === 'table' || v === 'restaurant' || v === 'reservation') return 'table'
+  if (v === 'tickets' || v === 'ticket') return 'tickets'
+  if (obj.booking_required === true) return 'tickets'
+  return null
+}
+
 export function resolveStopBookingHref(raw: string | null | undefined): string | null {
   const trimmed = (raw ?? '').trim()
   if (!trimmed) return null
@@ -1107,6 +1119,7 @@ function parseActivitiesFromPlaceStops(
       mapsQuery: buildMapsQuery([placeName, story, note, stopCity, destination]),
       bookingUrl: pickStopBookingUrl(s),
       booking_url: pickStr(s, ['booking_url']) || null,
+      bookingType: pickStopBookingType(s),
       googleMapsUrl: pickGoogleMapsUrl(s),
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
@@ -1210,6 +1223,7 @@ function parseActivitiesFromDayRecord(
       notes: clientNotes,
       booking_url: rawBooking,
       bookingUrl: activity.bookingUrl ?? (src ? pickStopBookingUrl(src) : null),
+      bookingType: pickStopBookingType(src),
       googleMapsUrl: activity.googleMapsUrl ?? pickGoogleMapsUrl(src) ?? null,
       transitFromPreviousMinutes: null,
       imageUrl,

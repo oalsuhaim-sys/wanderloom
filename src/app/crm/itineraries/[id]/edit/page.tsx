@@ -46,7 +46,9 @@ import {
   type ItineraryHotelEntry,
   type SimpleItineraryDay,
   placeImageUrlToStopPayload,
+  placeBookingToStopPayload,
   placeNotesToStopPayload,
+  readPlaceBookingFromStop,
   readPlaceImageUrlFromStop,
   readPlaceNotesFromStop,
   withTransportDefaults,
@@ -206,6 +208,7 @@ function daysDataToItineraryDays(raw: unknown): SimpleItineraryDay[] {
           rating: s.rating,
           notes: readPlaceNotesFromStop(s),
           image_url: readPlaceImageUrlFromStop(s),
+          ...readPlaceBookingFromStop(s),
           transportToNext: transitModeToArabic(s.transit_mode ?? s.transport_type),
           transportDuration: String(s.transit_duration ?? '').trim(),
           visit_time: String(s.visit_time ?? s.time_slot ?? s.time ?? '').trim(),
@@ -234,6 +237,7 @@ function itineraryDaysToDaysData(days: SimpleItineraryDay[]): unknown[] {
       category: p.category,
       places_bank_id: p.id != null ? String(p.id) : undefined,
       ...placeNotesToStopPayload(p.notes),
+      ...placeBookingToStopPayload(p),
       ...placeImageUrlToStopPayload(p.image_url),
       ...(p.visit_time?.trim()
         ? { visit_time: p.visit_time.trim(), time_slot: p.visit_time.trim() }
@@ -425,6 +429,7 @@ export default function EditItineraryPage() {
     updateVisitTime,
     updatePlaceNotes,
     updatePlaceImageUrl,
+    updatePlaceBooking,
     updateDayHotel,
     updateDayCity,
     updateDayTitle,
@@ -2229,6 +2234,7 @@ export default function EditItineraryPage() {
           onUpdateVisitTime={updateVisitTime}
           onUpdatePlaceNotes={updatePlaceNotes}
           onUpdatePlaceImageUrl={updatePlaceImageUrl}
+          onUpdatePlaceBooking={updatePlaceBooking}
           dayDroppableId={dayDroppableId}
           supplierBrief={supplierBrief}
           predictiveWishContext={
