@@ -20,6 +20,8 @@ export type EditablePlace = {
   sub_tag?: string | null;
   category?: string | null;
   opening_hours?: unknown;
+  booking_type?: string | null;
+  booking_url?: string | null;
 };
 
 type CategoryOption = { id: string; label: string };
@@ -39,7 +41,14 @@ type PlaceFormData = {
   map_url: string;
   sub_tag: string;
   category: string;
+  booking_type: '' | 'tickets' | 'table';
+  booking_url: string;
 };
+
+function resolveBookingType(place: EditablePlace): '' | 'tickets' | 'table' {
+  const v = String(place?.booking_type ?? '').trim().toLowerCase();
+  return v === 'tickets' || v === 'table' ? v : '';
+}
 
 function resolveMapUrl(place: EditablePlace): string {
   return String(place.map_url || place.maps_url || place.google_maps_url || '').trim();
@@ -59,6 +68,8 @@ export default function EditPlaceModal({
     map_url: resolveMapUrl(place),
     sub_tag: place?.sub_tag || '',
     category: place?.category || 'o',
+    booking_type: resolveBookingType(place),
+    booking_url: String(place?.booking_url ?? ''),
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +90,8 @@ export default function EditPlaceModal({
       map_url: resolveMapUrl(place),
       sub_tag: place?.sub_tag || '',
       category: place?.category || 'o',
+      booking_type: resolveBookingType(place),
+      booking_url: String(place?.booking_url ?? ''),
     });
     const h = parseStoredHours(place?.opening_hours);
     setStoredHours(h);
@@ -128,6 +141,24 @@ export default function EditPlaceModal({
     return /column|schema cache|does not exist|could not find/i.test(hoursError.message)
       ? 'تم حفظ المكان، لكن ساعات العمل لم تُحفظ — نفّذ places_opening_hours.sql في Supabase.'
       : `تم حفظ المكان، لكن ساعات العمل لم تُحفظ: ${hoursError.message}`;
+  };
+
+  /** Saved separately so a missing column never blocks the main save. */
+  const saveBooking = async (): Promise<string | null> => {
+    if (!supabase) return null;
+    const type = formData.booking_type || null;
+    const url = type ? formData.booking_url.trim() || null : null;
+    const unchanged =
+      (type ?? '') === resolveBookingType(place) && (url ?? '') === String(place?.booking_url ?? '').trim();
+    if (unchanged) return null;
+    const { error: bookingError } = await supabase
+      .from('places')
+      .update({ booking_type: type, booking_url: url })
+      .eq('id', place.id);
+    if (!bookingError) return null;
+    return /column|schema cache|does not exist|could not find/i.test(bookingError.message)
+      ? 'تم حفظ المكان، لكن الحجز المسبق لم يُحفظ — نفّذ places_booking.sql في Supabase.'
+      : `تم حفظ المكان، لكن الحجز المسبق لم يُحفظ: ${bookingError.message}`;
   };
 
   const save = async () => {
@@ -202,10 +233,11 @@ export default function EditPlaceModal({
       return;
     }
 
+    const bookingProblem = await saveBooking();
     const hoursProblem = await saveHours();
     setSaving(false);
-    if (hoursProblem) {
-      setError(hoursProblem);
+    if (bookingProblem || hoursProblem) {
+      setError([bookingProblem, hoursProblem].filter(Boolean).join(' '));
       return;
     }
 
@@ -301,6 +333,47 @@ export default function EditPlaceModal({
             ))}
           </select>
         </label>
+
+        <div className="mb-4 space-y-2 rounded-xl border border-slate-200 p-3 text-right dark:border-[#2D3F3A]">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
+            الحجز المسبق{' '}
+            <span className="font-normal text-slate-400">(يظهر للعميل تلقائياً لما تضيف المكان للمسار)</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { v: '', label: 'لا يحتاج' },
+                { v: 'tickets', label: '🎟️ تذاكر' },
+                { v: 'table', label: '🍽️ حجز طاولة' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.v || 'none'}
+                type="button"
+                aria-pressed={formData.booking_type === opt.v}
+                onClick={() => setFormData({ ...formData, booking_type: opt.v })}
+                className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                  formData.booking_type === opt.v
+                    ? 'border-[#C59B4B] bg-[#C59B4B] text-slate-900'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-[#C59B4B] dark:border-[#2D3F3A] dark:bg-[#1A2421] dark:text-slate-300'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {formData.booking_type ? (
+            <input
+              type="url"
+              dir="ltr"
+              aria-label="رابط الحجز"
+              placeholder={formData.booking_type === 'table' ? 'رابط حجز الطاولة (اختياري)' : 'رابط شراء التذاكر الرسمي (اختياري)'}
+              value={formData.booking_url}
+              onChange={(e) => setFormData({ ...formData, booking_url: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-left text-sm font-medium outline-none transition-all focus:border-amber-500 focus:ring-1 focus:ring-amber-500 dark:border-[#2D3F3A] dark:bg-[#1A2421] dark:text-gray-100"
+            />
+          ) : null}
+        </div>
 
         <PlaceHoursEditor
           mode={hoursMode}

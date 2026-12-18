@@ -50,6 +50,9 @@ export type TailorStop = {
   placeId?: string;
   placeName?: string;
   mapsUrl?: string;
+  /** From the places bank: the place needs tickets or a table booking in advance. */
+  bookingType?: 'tickets' | 'table';
+  bookingUrl?: string;
 };
 
 export type TailorDay = {
