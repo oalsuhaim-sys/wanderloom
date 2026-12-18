@@ -36,6 +36,7 @@ import {
   hotelsToDetailsPayload,
   type ItineraryHotelEntry,
   type SimpleItineraryDay,
+  placeBookingToStopPayload,
   placeNotesToStopPayload,
   readPlaceNotesFromStop,
   sortPlacesByVisitTime,
@@ -246,6 +247,7 @@ function itineraryDaysToDaysData(days: SimpleItineraryDay[]): unknown[] {
       category: p.category,
       places_bank_id: p.id != null ? String(p.id) : undefined,
       ...placeNotesToStopPayload(p.notes),
+      ...placeBookingToStopPayload(p),
       ...(p.visit_time?.trim()
         ? { visit_time: p.visit_time.trim(), time_slot: p.visit_time.trim() }
         : {}),
@@ -419,6 +421,8 @@ function ItineraryBuilderPageContent() {
     updateTransport,
     updateVisitTime,
     updatePlaceNotes,
+    updatePlaceImageUrl,
+    updatePlaceBooking,
     updateDayHotel,
     updateDayCity,
     updateDayTitle,
@@ -2278,6 +2282,8 @@ function ItineraryBuilderPageContent() {
           onUpdateTransport={updateTransport}
           onUpdateVisitTime={updateVisitTime}
           onUpdatePlaceNotes={updatePlaceNotes}
+          onUpdatePlaceImageUrl={updatePlaceImageUrl}
+          onUpdatePlaceBooking={updatePlaceBooking}
           dayDroppableId={dayDroppableId}
           supplierBrief={supplierBrief}
           predictiveWishContext={predictiveWishContext}

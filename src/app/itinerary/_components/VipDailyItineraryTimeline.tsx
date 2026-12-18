@@ -259,8 +259,17 @@ export function ActivityActionPills({
             : 'inline-flex items-center gap-1.5 rounded-full border border-[#C5A059]/30 bg-[#F9F9F6] px-3 py-2 text-xs font-bold text-[#1A3B2A] transition hover:border-[#C5A059]/50 hover:bg-[#1A3B2A] hover:text-white'}
         >
           <Ticket className="h-3.5 w-3.5 text-[#C5A059]" aria-hidden />
-          التذاكر
+          {activity.bookingType === 'table' ? 'احجز طاولة' : 'التذاكر'}
         </a>
+      ) : activity.bookingType ? (
+        <span
+          className={dark
+            ? 'inline-flex items-center gap-1.5 rounded-full border border-[color:var(--rv-line-strong)] bg-[color:var(--rv-gold-tint)] px-3 py-2 text-xs font-bold text-[color:var(--rv-cream)]'
+            : 'inline-flex items-center gap-1.5 rounded-full border border-[#C5A059]/30 bg-[#F9F9F6] px-3 py-2 text-xs font-bold text-[#1A3B2A]'}
+        >
+          <Ticket className="h-3.5 w-3.5 text-[#C5A059]" aria-hidden />
+          {activity.bookingType === 'table' ? 'يحتاج حجز طاولة مسبقاً' : 'يحتاج تذاكر مسبقاً'}
+        </span>
       ) : null}
 
       {extraAction}

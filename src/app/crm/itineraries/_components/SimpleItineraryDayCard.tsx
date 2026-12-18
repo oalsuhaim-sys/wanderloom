@@ -2,7 +2,7 @@
 
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Draggable, Droppable } from '@hello-pangea/dnd';
-import { ChevronDown, ChevronUp, GripVertical, ImagePlus, Pencil, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, GripVertical, ImagePlus, Pencil, Sparkles, X } from 'lucide-react';
 import { toast } from '@/lib/crm-toast';
 
 import PlaceHoursHint from '@/app/crm/itineraries/_components/PlaceHoursHint';
@@ -11,8 +11,12 @@ import { tripDayWeekday } from '@/lib/place-hours';
 import { ratingSlot, stopRatingKey, type StopRatingsMap } from '@/lib/stop-ratings';
 import { usePlaceHours, usePlaceHoursOverrides } from '@/lib/use-place-hours';
 import {
+  STOP_BOOKING_TYPES,
   TRANSPORT_MODES,
+  normalizeStopBookingType,
+  stopBookingHref,
   type SimpleItineraryDay,
+  type StopBookingType,
 } from '@/app/crm/itineraries/_components/simple-itinerary-day-utils';
 import { formatAdminDayLabel } from '@/lib/itinerary-geography';
 import { CRM_INPUT, CRM_SELECT, CRM_TIMELINE_CARD, CRM_TIMELINE_DOT } from '@/lib/crm-luxury-ui';
@@ -49,6 +53,93 @@ function DayHotelEndCard({ hotelName }: { hotelName: string }) {
         <h4 className="text-lg font-bold text-[#1A3B2A]">{hotelName}</h4>
       </div>
       <div className="text-sm font-medium text-slate-600">فندق الإقامة</div>
+    </div>
+  );
+}
+
+export type StopBookingPatch = { booking_type?: StopBookingType | null; booking_url?: string };
+
+/** هل المحطة تحتاج حجز مسبق (تذاكر / طاولة) + رابط الحجز وزر يفتحه مباشرة */
+function StopBookingField({
+  bookingType,
+  bookingUrl,
+  placeName,
+  city,
+  onChange,
+}: {
+  bookingType?: unknown;
+  bookingUrl?: unknown;
+  placeName?: string;
+  city?: string;
+  onChange: (patch: StopBookingPatch) => void;
+}) {
+  const type = normalizeStopBookingType(bookingType);
+  const url = String(bookingUrl ?? '').trim();
+  const href = type ? stopBookingHref({ booking_type: type, booking_url: url, name: placeName, city }) : '';
+
+  return (
+    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-slate-700">الحجز المسبق:</span>
+        <button
+          type="button"
+          onClick={() => onChange({ booking_type: null })}
+          aria-pressed={!type}
+          className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
+            !type ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+          }`}
+        >
+          لا يحتاج
+        </button>
+        {STOP_BOOKING_TYPES.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange({ booking_type: opt.value })}
+            aria-pressed={type === opt.value}
+            className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
+              type === opt.value
+                ? 'border-[#D4AF37] bg-[#D4AF37] text-slate-900'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-[#D4AF37]'
+            }`}
+          >
+            {opt.icon} {opt.label}
+          </button>
+        ))}
+      </div>
+      {type ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="url"
+            inputMode="url"
+            dir="ltr"
+            placeholder={type === 'table' ? 'رابط حجز الطاولة (اختياري)' : 'رابط شراء التذاكر (اختياري)'}
+            aria-label={type === 'table' ? 'رابط حجز الطاولة' : 'رابط شراء التذاكر'}
+            key={url}
+            defaultValue={url}
+            onBlur={(e) => {
+              if (e.target.value.trim() !== url) onChange({ booking_url: e.target.value });
+            }}
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-[#C5A059] focus:outline-none"
+          />
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1A3B2A] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#12291d]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            {url ? (type === 'table' ? 'افتح صفحة الحجز' : 'افتح صفحة التذاكر') : 'ابحث عن صفحة الحجز'}
+          </a>
+        </div>
+      ) : null}
+      {type ? (
+        <p className="mt-1.5 text-[11px] text-slate-500">
+          {url
+            ? 'يظهر للعميل زر يفتح هذا الرابط مباشرة.'
+            : 'بدون رابط يظهر للعميل أن المكان يحتاج حجز مسبق فقط. الصق رابط الصفحة الرسمية ليفتحها مباشرة.'}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -290,6 +381,7 @@ export type SimpleItineraryDayCardProps = {
   onUpdateVisitTime: (dayId: number, placeIndex: number, visit_time: string) => void;
   onUpdatePlaceNotes: (dayId: number, placeIndex: number, notes: string) => void;
   onUpdatePlaceImageUrl: (dayId: number, placeIndex: number, imageUrl: string) => void;
+  onUpdatePlaceBooking?: (dayId: number, placeIndex: number, patch: StopBookingPatch) => void;
   dayDroppableId: (dayId: number) => string;
   supplierBrief?: SupplierBriefClientContext | null;
   /** Trip start date (YYYY-MM-DD) — to check each stop against the place's opening hours. */
@@ -325,6 +417,7 @@ function SimpleItineraryDayCardInner({
   onUpdateVisitTime,
   onUpdatePlaceNotes,
   onUpdatePlaceImageUrl,
+  onUpdatePlaceBooking,
   dayDroppableId,
   supplierBrief,
   tripStartDate,
@@ -532,6 +625,15 @@ function SimpleItineraryDayCardInner({
                                         {String(place.branch_name)}
                                       </span>
                                     ) : null}
+                                    {(() => {
+                                      const bt = normalizeStopBookingType(place.booking_type);
+                                      if (!bt) return null;
+                                      return (
+                                        <span className="rounded-md border border-[#D4AF37]/50 bg-[#FFFBF0] px-2 py-0.5 text-[11px] font-black text-[#8a6d1f]">
+                                          {bt === 'table' ? '🍽️ يحتاج حجز طاولة' : '🎟️ يحتاج تذاكر'}
+                                        </span>
+                                      );
+                                    })()}
                                     <h4 className="text-lg font-black text-slate-900">{place.name}</h4>
                                   </div>
                                   {place.category ? (
@@ -604,6 +706,15 @@ function SimpleItineraryDayCardInner({
                                       className="w-full rounded border border-gray-200 p-2 text-xs focus:border-[#C5A059] focus:outline-none"
                                     />
                                   </div>
+                                  {onUpdatePlaceBooking ? (
+                                    <StopBookingField
+                                      bookingType={place.booking_type}
+                                      bookingUrl={place.booking_url}
+                                      placeName={typeof place.name === 'string' ? place.name : undefined}
+                                      city={typeof place.city === 'string' ? place.city : undefined}
+                                      onChange={(patch) => onUpdatePlaceBooking(day.id, placeIndex, patch)}
+                                    />
+                                  ) : null}
                                   <StopImageField
                                     imageUrl={place.image_url}
                                     placeName={

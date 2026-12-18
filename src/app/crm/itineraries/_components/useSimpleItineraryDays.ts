@@ -10,6 +10,7 @@ import {
   PLACES_BANK_DROPPABLE_ID,
   bankPlaceDraggableId,
   sortPlacesByVisitTime,
+  type StopBookingType,
   type SimpleItineraryDay,
   withTransportDefaults,
 } from '@/app/crm/itineraries/_components/simple-itinerary-day-utils';
@@ -224,6 +225,37 @@ export function useSimpleItineraryDays(initialDays?: SimpleItineraryDay[]) {
     );
   }, []);
 
+  const updatePlaceBooking = useCallback(
+    (
+      dayId: number,
+      placeIndex: number,
+      patch: { booking_type?: StopBookingType | null; booking_url?: string },
+    ) => {
+      setItineraryDays((prev) =>
+        prev.map((day) => {
+          if (day.id !== dayId) return day;
+          return {
+            ...day,
+            places: day.places.map((p, index) => {
+              if (index !== placeIndex) return p;
+              const next = { ...p };
+              if ('booking_type' in patch) {
+                next.booking_type = patch.booking_type ?? undefined;
+                next.booking_required = Boolean(patch.booking_type);
+                if (!patch.booking_type) next.booking_url = undefined;
+              }
+              if ('booking_url' in patch) {
+                next.booking_url = String(patch.booking_url ?? '').trim() || undefined;
+              }
+              return next;
+            }),
+          };
+        }),
+      );
+    },
+    [],
+  );
+
   const updateVisitTime = useCallback(
     (dayId: number, placeIndex: number, visit_time: string) => {
       const normalized = String(visit_time || '').trim();
@@ -355,6 +387,7 @@ export function useSimpleItineraryDays(initialDays?: SimpleItineraryDay[]) {
     updateTransport,
     updatePlaceNotes,
     updatePlaceImageUrl,
+    updatePlaceBooking,
     updateVisitTime,
     updateDayHotel,
     updateDayCity,
