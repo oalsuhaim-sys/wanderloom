@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Loader2, Trash2 } from 'lucide-react';
 
 import type { ItineraryTemplateRow } from '@/lib/itinerary-templates';
 
@@ -12,14 +13,31 @@ type ItineraryTemplateManagerProps = {
     appendToCurrent: boolean;
     clearDayTitles: boolean;
   }) => void;
+  /** حذف قالب — إذا ما انمرر ما يظهر زر الحذف */
+  onDelete?: (template: ItineraryTemplateRow) => Promise<void> | void;
 };
 
 export function ItineraryTemplateManager({
   currentDayCount = 0,
   availableTemplates = [],
   onApply,
+  onDelete,
 }: ItineraryTemplateManagerProps) {
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDeleteTemplate = async (tmpl: ItineraryTemplateRow) => {
+    if (!onDelete || deletingId) return;
+    const ok = window.confirm(`حذف القالب «${tmpl.title}»؟\nالمسارات اللي استدعته ما تتأثر.`);
+    if (!ok) return;
+    setDeletingId(tmpl.id);
+    try {
+      await onDelete(tmpl);
+      setSelectedTemplateIds((ids) => ids.filter((id) => id !== tmpl.id));
+    } finally {
+      setDeletingId(null);
+    }
+  };
   const [appendToCurrent, setAppendToCurrent] = useState(true);
   const [clearDayTitles, setClearDayTitles] = useState(true);
 
@@ -77,6 +95,27 @@ export function ItineraryTemplateManager({
                       {tmpl.destination ? ` · ${tmpl.destination}` : ''}
                       {dayCount != null ? ` (${dayCount} أيام)` : ''}
                     </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                    {onDelete ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void handleDeleteTemplate(tmpl);
+                        }}
+                        disabled={deletingId !== null}
+                        aria-label={`حذف القالب ${tmpl.title}`}
+                        title="حذف القالب"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50"
+                      >
+                        {deletingId === tmpl.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                        ) : (
+                          <Trash2 className="h-4 w-4" aria-hidden />
+                        )}
+                      </button>
+                    ) : null}
                     <input
                       type="checkbox"
                       checked={selectedTemplateIds.includes(tmpl.id)}
@@ -91,6 +130,7 @@ export function ItineraryTemplateManager({
                       }}
                       className="h-4 w-4 rounded accent-[#C59B4B]"
                     />
+                    </span>
                   </label>
                 );
               })

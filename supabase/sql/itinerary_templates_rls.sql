@@ -29,3 +29,8 @@ create policy "itinerary_templates_anon_delete"
   for delete
   to anon, authenticated
   using (true);
+
+-- صلاحيات الجدول (بدونها الحذف يرجع نجاح بدون ما يحذف شي)
+grant select, insert, update, delete on public.itinerary_templates to anon, authenticated;
+
+notify pgrst, 'reload schema';

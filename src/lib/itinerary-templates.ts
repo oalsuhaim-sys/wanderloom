@@ -17,6 +17,8 @@ export type ItineraryTemplateRow = {
   hotel_details?: unknown;
   source_itinerary_id?: string | number | null;
   created_at?: string;
+  /** القالب جاي من جدول itineraries (is_template) مو من itinerary_templates */
+  from_itineraries?: boolean;
 };
 
 function templateDisplayTitle(row: Record<string, unknown>): string {
@@ -267,6 +269,7 @@ export async function fetchItineraryTemplates(
       hotel_details: row.hotel_details,
       source_itinerary_id: (row.id as string | number | null | undefined) ?? null,
       created_at: row.created_at != null ? String(row.created_at) : undefined,
+      from_itineraries: true,
     })),
     usedFallback: true,
   };
@@ -389,4 +392,40 @@ export async function saveItineraryTemplate(
   }
 
   throw new Error(formatSupabaseTemplateError(error));
+}
+
+/**
+ * حذف قالب مسار.
+ * - قالب من itinerary_templates: يُحذف الصف.
+ * - قالب قديم من itineraries (is_template): ما نحذف المسار نفسه، بس نشيل علامة القالب.
+ * يتأكد إن الحذف صار فعلاً (RLS ممكن يرجّع نجاح بدون ما يحذف شي).
+ */
+export async function deleteItineraryTemplate(
+  supabase: NonNullable<typeof import('@/lib/supabase').supabase>,
+  template: Pick<ItineraryTemplateRow, 'id' | 'from_itineraries'>,
+): Promise<void> {
+  if (template.from_itineraries) {
+    const { data, error } = await supabase
+      .from('itineraries')
+      .update({ is_template: false })
+      .eq('id', template.id)
+      .select('id');
+    if (error) throw new Error(`تعذر حذف القالب: ${formatSupabaseTemplateError(error)}`);
+    if (!data || data.length === 0) {
+      throw new Error('ما انحذف القالب — صلاحية التعديل على المسارات غير مفعّلة.');
+    }
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from('itinerary_templates')
+    .delete()
+    .eq('id', template.id)
+    .select('id');
+  if (error) throw new Error(`تعذر حذف القالب: ${formatSupabaseTemplateError(error)}`);
+  if (!data || data.length === 0) {
+    throw new Error(
+      'ما انحذف القالب — صلاحية الحذف غير مفعّلة في قاعدة البيانات. نفّذ supabase/sql/itinerary_templates_rls.sql.',
+    );
+  }
 }
