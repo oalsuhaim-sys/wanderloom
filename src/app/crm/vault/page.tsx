@@ -59,7 +59,69 @@ export default function VaultPage() {
   })
   const [opNotice, setOpNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [updatingCategoryId, setUpdatingCategoryId] = useState<string | null>(null)
+  const [fillingLinks, setFillingLinks] = useState<string | null>(null)
   const PAGE_SIZE = 50
+
+  /** يكمّل رابط الخريطة لكل مكان بدون رابط ضمن الدولة/المدينة المختارة — لا يلمس الروابط الموجودة */
+  const fillMissingMapLinks = async () => {
+    if (!supabase || fillingLinks) return
+    if (!filterCountry && !filterCity) {
+      setOpNotice({ type: 'err', text: 'اختر الدولة أو المدينة أولاً، ثم اضغط «إكمال روابط الخرائط».' })
+      return
+    }
+    setOpNotice(null)
+    setFillingLinks('جارٍ جلب الأماكن…')
+    try {
+      const rows: any[] = []
+      for (let from = 0; ; from += 500) {
+        let q = supabase.from('places').select('*')
+        if (filterCountry) q = q.eq('country', filterCountry)
+        if (filterCity) q = q.eq('city', filterCity)
+        const { data, error } = await q.order('name').range(from, from + 499)
+        if (error) throw error
+        rows.push(...(data ?? []))
+        if (!data || data.length < 500) break
+      }
+      const missing = rows.filter(
+        (p) => !String(p.map_url || p.maps_url || p.google_maps_url || '').trim() && String(p.name ?? '').trim(),
+      )
+      if (!missing.length) {
+        setOpNotice({ type: 'ok', text: `كل الأماكن هنا (${rows.length}) عندها رابط خريطة.` })
+        return
+      }
+      let done = 0
+      let failed = 0
+      for (const p of missing) {
+        const query = [p.name, p.branch_name, p.city, p.country]
+          .map((x: unknown) => String(x ?? '').trim())
+          .filter(Boolean)
+          .join(' ')
+        const map_url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+        const { error } = await supabase.from('places').update({ map_url }).eq('id', p.id)
+        if (error) {
+          failed += 1
+          if (/map_url/i.test(error.message ?? '')) throw new Error('عمود map_url غير موجود — نفّذ places_branch_and_map_url.sql')
+        } else {
+          done += 1
+        }
+        setFillingLinks(`جارٍ الإكمال… ${done + failed}/${missing.length}`)
+      }
+      setOpNotice({
+        type: failed ? 'err' : 'ok',
+        text: failed
+          ? `أُضيف رابط لـ ${done} مكان، وتعذّر ${failed}.`
+          : `تمت إضافة رابط خريطة لـ ${done} مكان (الأماكن اللي عندها رابط ما تغيّرت).`,
+      })
+      void loadPlaces()
+    } catch (err) {
+      setOpNotice({
+        type: 'err',
+        text: `تعذّر إكمال الروابط: ${err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err)}`,
+      })
+    } finally {
+      setFillingLinks(null)
+    }
+  }
 
   const loadPlaces = async () => {
     if (!supabase) return
@@ -217,6 +279,16 @@ export default function VaultPage() {
               void reloadDestinations()
             }}
           />
+          <button
+            type="button"
+            onClick={() => void fillMissingMapLinks()}
+            disabled={Boolean(fillingLinks)}
+            title="يضيف رابط Google Maps لكل مكان بدون رابط في الدولة/المدينة المختارة"
+            className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-700 shadow-sm transition-all hover:border-[#C59B4B] disabled:cursor-wait disabled:opacity-60"
+          >
+            <MapPin className="h-4 w-4 text-[#C59B4B]" aria-hidden />
+            <span>{fillingLinks ?? 'إكمال روابط الخرائط'}</span>
+          </button>
         </div>
         <div className="text-right">
           <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -312,7 +384,7 @@ export default function VaultPage() {
                   {categoryLabel(p.category)}
                 </span>
 
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-1">
                   <button
                     type="button"
                     onClick={() => openMaps(p)}
