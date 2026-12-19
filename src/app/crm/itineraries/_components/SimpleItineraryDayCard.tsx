@@ -1,6 +1,7 @@
 'use client';
 
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { allowedBookingTypesForCategory } from '@/lib/place-booking';
 import { Draggable, Droppable } from '@hello-pangea/dnd';
 import { ChevronDown, ChevronUp, ExternalLink, GripVertical, ImagePlus, Pencil, Sparkles, X } from 'lucide-react';
 import { toast } from '@/lib/crm-toast';
@@ -65,15 +66,22 @@ function StopBookingField({
   bookingUrl,
   placeName,
   city,
+  category,
   onChange,
 }: {
   bookingType?: unknown;
   bookingUrl?: unknown;
   placeName?: string;
   city?: string;
+  category?: unknown;
   onChange: (patch: StopBookingPatch) => void;
 }) {
   const type = normalizeStopBookingType(bookingType);
+  const allowed = allowedBookingTypesForCategory(category);
+  // نخلي النوع المحفوظ ظاهر حتى لو ما يناسب التصنيف، عشان الموظف يقدر يشيله
+  const bookingOptions = STOP_BOOKING_TYPES.filter(
+    (opt) => allowed.includes(opt.value) || opt.value === type,
+  );
   const url = String(bookingUrl ?? '').trim();
   const href = type ? stopBookingHref({ booking_type: type, booking_url: url, name: placeName, city }) : '';
 
@@ -91,7 +99,7 @@ function StopBookingField({
         >
           لا يحتاج
         </button>
-        {STOP_BOOKING_TYPES.map((opt) => (
+        {bookingOptions.map((opt) => (
           <button
             key={opt.value}
             type="button"
@@ -712,6 +720,7 @@ function SimpleItineraryDayCardInner({
                                       bookingUrl={place.booking_url}
                                       placeName={typeof place.name === 'string' ? place.name : undefined}
                                       city={typeof place.city === 'string' ? place.city : undefined}
+                                      category={place.category}
                                       onChange={(patch) => onUpdatePlaceBooking(day.id, placeIndex, patch)}
                                     />
                                   ) : null}

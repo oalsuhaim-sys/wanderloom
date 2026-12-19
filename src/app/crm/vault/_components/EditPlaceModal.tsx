@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { allowedBookingTypesForCategory } from '@/lib/place-booking';
 import toast from 'react-hot-toast';
 
 import PlaceHoursEditor, { type HoursMode, type HoursRow } from './PlaceHoursEditor';
@@ -346,7 +347,14 @@ export default function EditPlaceModal({
                 { v: 'tickets', label: '🎟️ تذاكر' },
                 { v: 'table', label: '🍽️ حجز طاولة' },
               ] as const
-            ).map((opt) => (
+            )
+              .filter(
+                (opt) =>
+                  opt.v === '' ||
+                  opt.v === formData.booking_type ||
+                  allowedBookingTypesForCategory(formData.category).includes(opt.v),
+              )
+              .map((opt) => (
               <button
                 key={opt.v || 'none'}
                 type="button"
