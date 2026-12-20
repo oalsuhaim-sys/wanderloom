@@ -198,6 +198,19 @@ function GoldCheck() {
 }
 
 export function PremiumInteractiveQuotation({ quotation }: Props) {
+  /** رحلات الطيران المقترحة (عرض فقط) — الصفوف الفاضية ما تنعرض */
+  const flights = useMemo(
+    () =>
+      (quotation.flight_proposals ?? []).filter(
+        (f) =>
+          Boolean(
+            String(f.airline ?? '').trim() ||
+              String(f.departureCity ?? '').trim() ||
+              String(f.arrivalCity ?? '').trim(),
+          ) || Number(f.price) > 0,
+      ),
+    [quotation.flight_proposals],
+  );
   const [hotels, setHotels] = useState<QuotationHotelOption[]>(() =>
     quotation.hotel_options.map((h) => ({ ...h })),
   );
@@ -519,6 +532,47 @@ export function PremiumInteractiveQuotation({ quotation }: Props) {
           </section>
         ) : null}
 
+        {flights.length > 0 ? (
+          <section>
+            <SectionHeading eyebrow="Flights" title="الطيران" />
+            <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
+              {flights.map((flight) => {
+                const route = [flight.departureCity, flight.arrivalCity].filter(Boolean);
+                return (
+                  <div key={flight.id} className={'h-full text-right ' + LUXURY_CARD}>
+                    <div className="flex items-start gap-3">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FDFBF7] text-[#b8954d]">
+                        <Plane className="h-5 w-5" aria-hidden />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className={'font-serif text-xl font-semibold ' + OLIVE}>
+                          {flight.airline || 'رحلة طيران'}
+                        </h3>
+                        {route.length ? (
+                          <p className="mt-2 text-sm leading-7 text-slate-600">
+                            {route.join(' ← ')}
+                          </p>
+                        ) : null}
+                        {flight.flight_class ? (
+                          <p className="text-sm leading-7 text-slate-500">{flight.flight_class}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                    {flight.price > 0 ? (
+                      <p className="mt-5 text-end text-xs tracking-wide text-slate-500">
+                        التكلفة التقديرية:{' '}
+                        <span className={'font-semibold ' + GOLD} dir="ltr">
+                          {formatSar(flight.price)}
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
         {hotels.length > 0 ? (
           <section>
             <SectionHeading eyebrow="Stay" title="الفنادق المقترحة" />
@@ -559,7 +613,7 @@ export function PremiumInteractiveQuotation({ quotation }: Props) {
                             type="button"
                             onClick={() => toggleHotel(hotel.id)}
                             className={
-                              'relative w-full pb-14 text-right ' +
+                              'relative h-full w-full pb-14 text-right ' +
                               LUXURY_CARD +
                               (selected ? ' ' + LUXURY_CARD_SELECTED : '')
                             }
@@ -645,7 +699,7 @@ export function PremiumInteractiveQuotation({ quotation }: Props) {
                       type="button"
                       onClick={() => toggleTransport(row.id)}
                       className={
-                        'relative w-full pb-14 text-right ' +
+                        'relative h-full w-full pb-14 text-right ' +
                         LUXURY_CARD +
                         (selected ? ' ' + LUXURY_CARD_SELECTED : '')
                       }
@@ -726,7 +780,7 @@ export function PremiumInteractiveQuotation({ quotation }: Props) {
                       type="button"
                       onClick={() => toggleActivity(row.id)}
                       className={
-                        'relative w-full pb-14 text-right ' +
+                        'relative h-full w-full pb-14 text-right ' +
                         LUXURY_CARD +
                         (selected ? ' ' + LUXURY_CARD_SELECTED : '')
                       }
