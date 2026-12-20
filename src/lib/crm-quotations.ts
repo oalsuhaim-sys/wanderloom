@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { getTripCountryById } from '@/lib/trip-destination-data';
 import { processReferralRewardForQuotation } from '@/lib/referral-rewards';
 import { updatePipelineStatus } from '@/lib/lead-pipeline-automation';
 import {
@@ -1380,26 +1381,63 @@ export function hotelExistsInQuotationPlaces(
   return Boolean(findQuotationHotelPlace(places, hotelName, city));
 }
 
-/** حفظ فندق جديد صامتاً في جدول hotels عند إضافة مقترح فندق */
+/**
+ * وجهة عرض السعر بصيغة «russia:موسكو» أو «موسكو» → دولة ومدينة بنفس أسماء قاعدة الفنادق
+ * (الدولة بالعربي مثل «روسيا»، والمدينة مثل «موسكو»).
+ */
+export function parseQuotationDestination(destination: string): { country: string; city: string } {
+  const raw = String(destination ?? '').trim();
+  if (!raw) return { country: '', city: '' };
+  const sep = raw.indexOf(':');
+  if (sep === -1) return { country: '', city: raw };
+  const countryId = raw.slice(0, sep).trim();
+  const cityPart = raw.slice(sep + 1).trim();
+  const country = getTripCountryById(countryId);
+  const city = country?.cities.find((c) => c.id === cityPart)?.labelAr ?? cityPart;
+  return { country: country?.labelAr ?? countryId, city };
+}
+
+export const QUOTATION_HOTEL_CATEGORY_OPTIONS = [
+  { value: 'ultra_luxury', label: 'فاخر جداً' },
+  { value: 'boutique_design', label: 'بوتيك مميز' },
+  { value: 'apartments_luxe', label: 'شقق فاخرة' },
+  { value: 'smart_choice', label: 'اقتصادي ذكي' },
+] as const;
+
+export type QuotationHotelCategory = (typeof QUOTATION_HOTEL_CATEGORY_OPTIONS)[number]['value'];
+
+/** حفظ فندق جديد في جدول hotels (قاعدة الفنادق) من عرض السعر */
 export async function silentInsertQuotationHotelPlace(input: {
   hotelName: string;
   city: string;
   roomType: string;
+  category?: QuotationHotelCategory;
 }): Promise<QuotationHotelPlace | null> {
-  if (!supabase) return null;
+  const res = await insertQuotationHotelPlace(input);
+  return res.ok ? res.hotel : null;
+}
+
+export async function insertQuotationHotelPlace(input: {
+  hotelName: string;
+  city: string;
+  roomType?: string;
+  category?: QuotationHotelCategory;
+}): Promise<{ ok: true; hotel: QuotationHotelPlace } | { ok: false; error: string }> {
+  if (!supabase) return { ok: false, error: 'قاعدة البيانات غير مهيأة.' };
 
   const name = String(input.hotelName ?? '').trim();
-  if (!name) return null;
+  if (!name) return { ok: false, error: 'اكتب اسم الفندق.' };
 
-  const city = String(input.city ?? '').trim();
+  const { country, city } = parseQuotationDestination(input.city);
+  if (!city) return { ok: false, error: 'اختر المدينة أولاً.' };
   const roomType = String(input.roomType ?? '').trim();
 
   const payload = {
     name,
-    city: city || '',
-    country: city || 'غير محدد',
-    category: 'smart_choice' as const,
-    notes: roomType ? `نوع الغرفة (عرض سعر): ${roomType}` : null,
+    city,
+    country: country || city,
+    category: input.category ?? 'smart_choice',
+    notes: roomType ? `أُضيف من عرض سعر · نوع الغرفة: ${roomType}` : 'أُضيف من عرض سعر',
   };
 
   const res = await supabase
@@ -1409,11 +1447,13 @@ export async function silentInsertQuotationHotelPlace(input: {
     .single();
 
   if (res.error || !res.data) {
-    console.warn('silentInsertQuotationHotelPlace (hotels):', res.error?.message);
-    return null;
+    console.warn('insertQuotationHotelPlace (hotels):', res.error?.message);
+    return { ok: false, error: `تعذر حفظ الفندق في قاعدة الفنادق: ${res.error?.message ?? 'خطأ غير معروف'}` };
   }
 
-  return mapHotelsTableRow(res.data as Record<string, unknown>);
+  const hotel = mapHotelsTableRow(res.data as Record<string, unknown>);
+  if (!hotel) return { ok: false, error: 'تعذر قراءة الفندق بعد الحفظ.' };
+  return { ok: true, hotel };
 }
 
 export async function fetchQuotationById(id: string | number): Promise<QuotationRow | null> {

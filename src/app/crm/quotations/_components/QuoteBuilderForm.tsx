@@ -57,11 +57,14 @@ import {
   serializeFlightProposalsForSave,
   serializeHotelProposalsForSave,
   serializeTransportProposalsForSave,
+  insertQuotationHotelPlace,
   silentInsertQuotationHotelPlace,
   sumProposalPrices,
   QUOTATION_STATUS_LABEL,
   type QuotationActivityProposal,
   type QuotationFlightProposal,
+  findQuotationHotelPlace,
+  type QuotationHotelCategory,
   type QuotationHotelPlace,
   type QuotationHotelProposal,
   type QuotationRow,
@@ -927,6 +930,38 @@ export function QuoteBuilderForm({
   const [importedPricingId, setImportedPricingId] = useState('');
 
   const [hotelPlaces, setHotelPlaces] = useState<QuotationHotelPlace[]>([]);
+
+  /** «إضافة فندق جديد» من جدول خيارات الفنادق — يحفظه فوراً في قاعدة الفنادق */
+  const handleAddHotelPlace = useCallback(
+    async (input: {
+      name: string;
+      destination: string;
+      roomType: string;
+      category: QuotationHotelCategory;
+    }): Promise<QuotationHotelPlace | null> => {
+      const existing = findQuotationHotelPlace(hotelPlaces, input.name, input.destination);
+      if (existing) {
+        toast.success('الفندق موجود في قاعدة الفنادق — تم اختياره.');
+        return existing;
+      }
+      const res = await insertQuotationHotelPlace({
+        hotelName: input.name,
+        city: input.destination,
+        roomType: input.roomType,
+        category: input.category,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return null;
+      }
+      setHotelPlaces((prev) =>
+        [...prev, res.hotel].sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+      );
+      toast.success(`تم حفظ «${res.hotel.name}» في قاعدة الفنادق.`);
+      return res.hotel;
+    },
+    [hotelPlaces],
+  );
   const pendingClientId = useRef('');
   const lockedClientIdRef = useRef('');
 
@@ -3096,6 +3131,7 @@ export function QuoteBuilderForm({
         setCostBreakdown={setCostBreakdown}
         destinations={destinations}
         hotelPlaces={hotelPlaces}
+        onAddHotelPlace={handleAddHotelPlace}
       />
 
       {isQuoteSaved ? (

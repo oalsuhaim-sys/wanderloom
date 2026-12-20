@@ -6,6 +6,9 @@ import { Bus, CalendarRange, Hotel, ImagePlus, Plus, Sparkles, Ticket, Trash2, W
 
 import {
   filterQuotationHotelsByCity,
+  findQuotationHotelPlace,
+  QUOTATION_HOTEL_CATEGORY_OPTIONS,
+  type QuotationHotelCategory,
   type QuotationHotelPlace,
 } from '@/lib/crm-quotations';
 import { getClientAccessToken } from '@/lib/crm-session-token';
@@ -49,7 +52,16 @@ type InteractiveBrochureEditorProps = {
   setCostBreakdown: Dispatch<SetStateAction<QuotationCostLine[]>>;
   destinations: string[];
   hotelPlaces: QuotationHotelPlace[];
+  /** يحفظ فندق جديد في قاعدة الفنادق ويرجّعه — إذا ما انمرر ما يظهر خيار الإضافة */
+  onAddHotelPlace?: (input: {
+    name: string;
+    destination: string;
+    roomType: string;
+    category: QuotationHotelCategory;
+  }) => Promise<QuotationHotelPlace | null>;
 };
+
+const NEW_HOTEL_VALUE = '__new_hotel__';
 
 function TableSection({
   title,
@@ -268,7 +280,39 @@ export function InteractiveBrochureEditor({
   setCostBreakdown,
   destinations,
   hotelPlaces,
+  onAddHotelPlace,
 }: InteractiveBrochureEditorProps) {
+  /** صف الفندق اللي في وضع «إضافة فندق جديد» + مسودته */
+  const [newHotelRowId, setNewHotelRowId] = useState<string | null>(null);
+  const [newHotelName, setNewHotelName] = useState('');
+  const [newHotelCategory, setNewHotelCategory] = useState<QuotationHotelCategory>('smart_choice');
+  const [savingHotel, setSavingHotel] = useState(false);
+
+  const openNewHotel = (rowId: string, initialName = '') => {
+    setNewHotelRowId(rowId);
+    setNewHotelName(initialName);
+    setNewHotelCategory('smart_choice');
+  };
+
+  const saveNewHotel = async (rowId: string, destination: string, roomType: string) => {
+    if (!onAddHotelPlace || savingHotel) return;
+    const name = newHotelName.trim();
+    if (!name) {
+      toast.error('اكتب اسم الفندق.');
+      return;
+    }
+    setSavingHotel(true);
+    try {
+      const created = await onAddHotelPlace({ name, destination, roomType, category: newHotelCategory });
+      if (created) {
+        updateHotelOption(rowId, { name: created.name });
+        setNewHotelRowId(null);
+        setNewHotelName('');
+      }
+    } finally {
+      setSavingHotel(false);
+    }
+  };
   const updateDay = (index: number, patch: Partial<QuotationItineraryDay>) => {
     setItineraryDays((prev) => {
       const next = prev.map((day, i) => {
@@ -537,10 +581,63 @@ export function InteractiveBrochureEditor({
                     </select>
                   </td>
                   <td className="border-l border-slate-100 p-0">
-                    {cityHotels.length > 0 ? (
+                    {onAddHotelPlace && newHotelRowId === hotel.id ? (
+                      <div className="space-y-1.5 p-1.5">
+                        <input
+                          autoFocus
+                          value={newHotelName}
+                          onChange={(e) => setNewHotelName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void saveNewHotel(hotel.id, hotel.city ?? '', hotel.description ?? '');
+                            }
+                          }}
+                          className="w-full rounded-lg border border-[#C5A059]/50 bg-white px-2 py-1.5 text-xs font-bold text-[#1A3B2A] outline-none focus:border-[#C5A059]"
+                          placeholder="اسم الفندق الجديد"
+                          aria-label="اسم الفندق الجديد"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <select
+                            value={newHotelCategory}
+                            onChange={(e) => setNewHotelCategory(e.target.value as QuotationHotelCategory)}
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-700 outline-none focus:border-[#C5A059]"
+                            aria-label="تصنيف الفندق"
+                          >
+                            {QUOTATION_HOTEL_CATEGORY_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => void saveNewHotel(hotel.id, hotel.city ?? '', hotel.description ?? '')}
+                            disabled={savingHotel || !newHotelName.trim()}
+                            className="rounded-lg bg-[#1A3B2A] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#12291d] disabled:opacity-50"
+                          >
+                            {savingHotel ? 'جاري الحفظ…' : 'حفظ في قاعدة الفنادق'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNewHotelRowId(null)}
+                            disabled={savingHotel}
+                            className="rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-100"
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      </div>
+                    ) : cityHotels.length > 0 ? (
                       <select
                         value={hotel.name ?? ''}
-                        onChange={(e) => updateHotelOption(hotel.id, { name: e.target.value })}
+                        onChange={(e) => {
+                          if (e.target.value === NEW_HOTEL_VALUE) {
+                            openNewHotel(hotel.id);
+                            return;
+                          }
+                          updateHotelOption(hotel.id, { name: e.target.value });
+                        }}
                         className={cellInputClass}
                         disabled={!hotel.city}
                       >
@@ -550,15 +647,36 @@ export function InteractiveBrochureEditor({
                             {h.name}
                           </option>
                         ))}
+                        {hotel.name && !cityHotels.some((h) => h.name === hotel.name) ? (
+                          <option value={hotel.name}>{hotel.name}</option>
+                        ) : null}
+                        {onAddHotelPlace ? (
+                          <option value={NEW_HOTEL_VALUE}>＋ إضافة فندق جديد…</option>
+                        ) : null}
                       </select>
                     ) : (
-                      <input
-                        value={hotel.name ?? ''}
-                        onChange={(e) => updateHotelOption(hotel.id, { name: e.target.value })}
-                        className={cellInputClass}
-                        placeholder="اسم الفندق"
-                        disabled={!hotel.city}
-                      />
+                      <div className="flex items-center">
+                        <input
+                          value={hotel.name ?? ''}
+                          onChange={(e) => updateHotelOption(hotel.id, { name: e.target.value })}
+                          className={cellInputClass}
+                          placeholder="اسم الفندق"
+                          disabled={!hotel.city}
+                        />
+                        {onAddHotelPlace &&
+                        hotel.city &&
+                        String(hotel.name ?? '').trim() &&
+                        !findQuotationHotelPlace(hotelPlaces, hotel.name ?? '', hotel.city ?? '') ? (
+                          <button
+                            type="button"
+                            onClick={() => openNewHotel(hotel.id, hotel.name ?? '')}
+                            title="حفظ الفندق في قاعدة الفنادق"
+                            className="me-1 shrink-0 whitespace-nowrap rounded-lg border border-[#C5A059]/50 px-2 py-1 text-[11px] font-bold text-[#8a6d2f] hover:bg-[#C5A059]/10"
+                          >
+                            ＋ للقاعدة
+                          </button>
+                        ) : null}
+                      </div>
                     )}
                   </td>
                   <td className="border-l border-slate-100 p-0">
