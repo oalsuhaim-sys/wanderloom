@@ -21,7 +21,7 @@ export function isInstantDnaAutoMessagesEnabled(): boolean {
 }
 
 export type InstantDnaWelcomeInput = {
-  clientId: number;
+  clientId: number | string;
   fullName: string;
   phoneWa: string;
   email?: string | null;

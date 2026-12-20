@@ -7,6 +7,8 @@ import {
   canonicalizePhoneWa,
   isUsableClientName,
   isUsableClientPhone,
+  toClientKey,
+  type ClientKey,
 } from '@/lib/client-intake-pipeline';
 import {
   ensureLeadClientIntakeAdmin,
@@ -18,7 +20,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { assertServiceRoleKeyConfigured } from '@/lib/supabase/server-action-auth';
 
 export type ConvertLeadToClientResult =
-  | { ok: true; clientId: number; reusedExisting: boolean; message: string }
+  | { ok: true; clientId: ClientKey; reusedExisting: boolean; message: string }
   | { ok: false; error: string };
 
 /** Optional UI snapshot — used when DB lead fields are incomplete or select fails. */
@@ -48,11 +50,10 @@ function formatDbError(error: unknown): string {
 }
 
 /** Coerce Supabase id (number | numeric string) — Number.isFinite rejects strings. */
-function coerceClientId(raw: unknown): number | null {
-  if (raw == null || raw === '') return null;
-  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.trunc(n);
+function coerceClientId(raw: unknown): ClientKey | null {
+  // رقم أو UUID — UUID كان يتحول NaN فيضيع العميل ويتكرر
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? Math.trunc(raw) : null;
+  return toClientKey(raw);
 }
 
 function pickLeadName(row: Record<string, unknown>): string {
@@ -77,8 +78,8 @@ function pickLeadPhone(row: Record<string, unknown>): string {
  */
 async function verifyClientRowExists(
   admin: ReturnType<typeof createSupabaseAdminClient>,
-  clientId: number,
-): Promise<{ id: number; name: string; phone_wa: string | null } | null> {
+  clientId: ClientKey,
+): Promise<{ id: ClientKey; name: string; phone_wa: string | null } | null> {
   const { data, error } = await admin
     .from('clients')
     .select('id, name, phone_wa')
@@ -107,14 +108,14 @@ async function verifyClientRowExists(
       return null;
     }
     return {
-      id: Number(heal.data.id),
+      id: coerceClientId(heal.data.id) as ClientKey,
       name: String((heal.data as { name?: unknown }).name ?? healName),
       phone_wa: String((heal.data as { phone_wa?: unknown }).phone_wa ?? '').trim() || null,
     };
   }
 
   return {
-    id: Number(data.id),
+    id: coerceClientId(data.id) as ClientKey,
     name,
     phone_wa: phone,
   };
@@ -127,7 +128,7 @@ async function verifyClientRowExists(
 async function insertClientWithDefaults(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   input: { name: string; phone: string; email: string | null },
-): Promise<number> {
+): Promise<ClientKey> {
   const sanitizedPhone = String(input.phone ?? '').trim();
   const preExisting = await findClientIdByPhoneAdmin(admin, sanitizedPhone);
   if (preExisting) return preExisting;
@@ -258,7 +259,7 @@ async function insertClientWithDefaults(
 async function findOrCreateClient(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   input: { name: string; phone: string; email: string | null },
-): Promise<{ clientId: number; reusedExisting: boolean }> {
+): Promise<{ clientId: ClientKey; reusedExisting: boolean }> {
   const existingId = await findClientIdByPhoneAdmin(admin, input.phone);
   if (existingId) {
     return { clientId: existingId, reusedExisting: true };
@@ -274,7 +275,7 @@ async function findOrCreateClient(
   return { clientId, reusedExisting: false };
 }
 
-function revalidateClientPaths(clientId: number) {
+function revalidateClientPaths(clientId: ClientKey) {
   revalidatePath('/crm/clients');
   revalidatePath(`/crm/clients/${clientId}`);
   revalidatePath('/crm/radar');
@@ -354,7 +355,7 @@ export async function convertLeadToClient(
     const email = String(merged.email ?? '').trim() || null;
     assertUsableLeadClientFields({ name, phone });
 
-    let clientId: number | null = null;
+    let clientId: ClientKey | null = null;
     let reusedExisting = false;
 
     // Already linked on the lead?

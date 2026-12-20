@@ -17,8 +17,8 @@ import {
 import { setLeadPipelineStatus } from '@/lib/lead-pipeline-automation';
 
 export type SendLeadDnaWhatsAppResult =
-  | { ok: true; dnaUrl: string; simulated?: boolean; clientId: number }
-  | { ok: false; error: string; clientId?: number };
+  | { ok: true; dnaUrl: string; simulated?: boolean; clientId: number | string }
+  | { ok: false; error: string; clientId?: number | string };
 
 function revalidateCrmAfterRadarApproval() {
   revalidatePath('/crm', 'layout');

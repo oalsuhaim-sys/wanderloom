@@ -8,6 +8,8 @@ import {
   isUsableClientName,
   isUsableClientPhone,
   runWebsiteLeadIntakeAutomation,
+  toClientKey,
+  type ClientKey,
 } from '@/lib/client-intake-pipeline';
 import { normalizeDirectoryPhone } from '@/lib/client-directory-from-leads';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -37,11 +39,10 @@ function pickLeadEmail(leadRow: Record<string, unknown>): string | null {
   return v || null;
 }
 
-function coercePositiveClientId(raw: unknown): number | null {
-  if (raw == null || raw === '') return null;
-  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.trunc(n);
+/** رقم أو UUID — UUID كان يتحول NaN فيضيع ربط الطلب بعميله */
+function coercePositiveClientId(raw: unknown): ClientKey | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? Math.trunc(raw) : null;
+  return toClientKey(raw);
 }
 
 /** ASCII + Arabic-Indic digits only (avoids format mismatch on lookup). */
@@ -74,7 +75,7 @@ export function extractPhoneFromUniqueError(error: {
 export async function findClientIdByPhoneAdmin(
   admin: AdminClient,
   phoneRaw: string,
-): Promise<number | null> {
+): Promise<ClientKey | null> {
   const sanitizedPhone = String(phoneRaw ?? '').trim();
   if (!sanitizedPhone) return null;
   // Allow reclaim even if isUsableClientPhone is strict — unique conflict proves a row exists
@@ -185,7 +186,7 @@ export async function reclaimClientIdAfterUniqueConflict(
   admin: AdminClient,
   attemptedPhone: string,
   insertError: { message?: string; details?: string | null; hint?: string | null },
-): Promise<number | null> {
+): Promise<ClientKey | null> {
   const fromDetail = extractPhoneFromUniqueError(insertError);
   const phones = Array.from(
     new Set(
@@ -214,7 +215,7 @@ export async function reclaimClientIdAfterUniqueConflict(
 async function softLinkLeadToClient(
   admin: AdminClient,
   leadId: string,
-  clientId: number,
+  clientId: ClientKey,
 ): Promise<void> {
   const key = String(leadId ?? '').trim();
   if (!key || key.startsWith('orphan-')) return;
@@ -272,7 +273,7 @@ function isUniqueViolation(message: string): boolean {
 async function healCreateClientFromLead(
   admin: AdminClient,
   lead: Pick<CrmLeadRow, 'id' | 'full_name' | 'phone_wa' | 'email'>,
-): Promise<{ clientId: number; reusedExisting: boolean }> {
+): Promise<{ clientId: ClientKey; reusedExisting: boolean }> {
   const { name, phone } = assertUsableLeadClientFields({
     name: lead.full_name,
     phone: lead.phone_wa,
@@ -328,8 +329,8 @@ async function healCreateClientFromLead(
   for (const payload of attempts) {
     const { data, error } = await admin.from('clients').insert(payload).select('id').single();
     if (!error && data?.id != null) {
-      const id = Number(data.id);
-      if (Number.isFinite(id) && id > 0) {
+      const id = toClientKey(data.id);
+      if (id != null) {
         await softLinkLeadToClient(admin, lead.id, id);
         return { clientId: id, reusedExisting: false };
       }
@@ -374,7 +375,7 @@ async function healCreateClientFromLead(
 }
 
 export type EnsureLeadClientResult = {
-  clientId: number;
+  clientId: ClientKey;
   /** true = matched existing clients.phone_wa (returning customer) — no new insert */
   reusedExisting: boolean;
 };
@@ -427,8 +428,8 @@ export async function ensureLeadClientIntakeAdmin(
   assertUsableLeadClientFields({ name: lead.full_name, phone: lead.phone_wa });
 
   // Already linked via client_id
-  const existingClientId = leadRow.client_id != null ? Number(leadRow.client_id) : NaN;
-  if (Number.isFinite(existingClientId) && existingClientId > 0) {
+  const existingClientId = toClientKey(leadRow.client_id);
+  if (existingClientId != null) {
     const check = await admin.from('clients').select('id').eq('id', existingClientId).maybeSingle();
     if (!check.error && check.data?.id != null) {
       return { clientId: existingClientId, reusedExisting: true };

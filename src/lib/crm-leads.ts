@@ -51,7 +51,7 @@ export type CrmLeadRow = {
   /** Raw DB value — use `normalizeLeadStatus()` from `@/lib/lead-status` */
   status?: string | null;
   referral_code?: string | null;
-  client_id?: number | null;
+  client_id?: number | string | null;
   interview_date?: string | null;
   interview_time?: string | null;
   /** Optional aliases used by some VIP / individual Cal.com writes */
@@ -1141,14 +1141,15 @@ async function enrichLeadsWithExperts(
   const clientIds = Array.from(
     new Set(
       leads
-        .map((l) => l.client_id)
-        .filter((id): id is number => id != null && Number.isFinite(Number(id))),
+        // نصّي: رقم العميل ممكن يكون UUID
+        .map((l) => String(l.client_id ?? '').trim())
+        .filter(Boolean),
     ),
   );
 
-  const expertByClient = new Map<number, { name: string }>();
-  const itineraryCountByClient = new Map<number, number>();
-  const itineraryIdByClient = new Map<number, string>();
+  const expertByClient = new Map<string, { name: string }>();
+  const itineraryCountByClient = new Map<string, number>();
+  const itineraryIdByClient = new Map<string, string>();
 
   if (clientIds.length) {
     const { data: itineraryRows } = await supabase
@@ -1159,8 +1160,8 @@ async function enrichLeadsWithExperts(
       .limit(500);
 
     for (const row of itineraryRows ?? []) {
-      const clientId = Number((row as { client_id?: unknown }).client_id);
-      if (!Number.isFinite(clientId)) continue;
+      const clientId = String((row as { client_id?: unknown }).client_id ?? '').trim();
+      if (!clientId) continue;
       itineraryCountByClient.set(clientId, (itineraryCountByClient.get(clientId) ?? 0) + 1);
       if (!itineraryIdByClient.has(clientId) && (row as { id?: unknown }).id != null) {
         itineraryIdByClient.set(clientId, String((row as { id: unknown }).id));
@@ -1189,8 +1190,8 @@ async function enrichLeadsWithExperts(
     }
 
     for (const row of itineraryRows ?? []) {
-      const clientId = Number((row as { client_id?: unknown }).client_id);
-      if (!Number.isFinite(clientId) || expertByClient.has(clientId)) continue;
+      const clientId = String((row as { client_id?: unknown }).client_id ?? '').trim();
+      if (!clientId || expertByClient.has(clientId)) continue;
       const expertId = String((row as { expert_id?: unknown }).expert_id ?? '').trim();
       const name = expertNameById.get(expertId);
       if (name) expertByClient.set(clientId, { name });
@@ -1199,10 +1200,7 @@ async function enrichLeadsWithExperts(
 
   return leads
     .map((lead) => {
-      const clientKey =
-        lead.client_id != null && Number.isFinite(Number(lead.client_id))
-          ? Number(lead.client_id)
-          : null;
+      const clientKey = String(lead.client_id ?? '').trim() || null;
       const expert = clientKey != null ? expertByClient.get(clientKey) : undefined;
       const expertName = expert?.name ?? null;
       const expertInitials = expertName

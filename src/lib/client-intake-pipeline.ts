@@ -18,6 +18,19 @@ export const DNA_INVITE_TRIP_TYPE_OPTIONS: Array<{
   { id: 'group', label: 'رحلة جماعية — Group' },
 ];
 
+/** رقم العميل: رقم (جداول قديمة) أو UUID — لا تحوّله بـ Number() لأن UUID يصير NaN */
+export type ClientKey = number | string;
+
+export function toClientKey(raw: unknown): ClientKey | null {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) {
+    const n = Number(s);
+    return n > 0 ? n : null;
+  }
+  return s;
+}
+
 /** رابط نموذج DNA الموحّد — /welcome/{clients.id} (SSOT)؛ Group يُوسَم بـ ?flow=group */
 export function buildClientDnaWelcomeUrlByClientId(
   clientId: number | string,
@@ -62,7 +75,7 @@ export const DEFAULT_INTAKE_BOOKING_URL = 'https://cal.com/omar-alsuhaim-jv2uy2/
 export const INTAKE_BOOKING_URL_ENV = 'NEXT_PUBLIC_INTAKE_BOOKING_URL';
 
 export type ClientIntakeAutomationResult = {
-  clientId: number;
+  clientId: ClientKey;
   onboardingToken: string;
   dnaUrl: string;
   bookingUrl: string;
@@ -74,7 +87,7 @@ export type ClientIntakeAutomationResult = {
 };
 
 export type ClientIntakeSnapshot = {
-  clientId: number;
+  clientId: ClientKey;
   onboardingToken: string;
   dnaUrl: string;
   bookingUrl: string;
@@ -88,12 +101,12 @@ export type ClientIntakeSnapshot = {
 };
 
 export type CrmLeadWithIntake = CrmLeadRow & {
-  client_id?: number | null;
+  client_id?: number | string | null;
   intake?: ClientIntakeSnapshot | null;
 };
 
 type ClientIntakeRow = {
-  id: number;
+  id: ClientKey;
   name: string | null;
   phone_wa: string | null;
   onboarding_token: string | null;
@@ -325,7 +338,7 @@ export function buildIntakeSnapshotFromClient(
   const phoneRaw = String(phone ?? client.phone_wa ?? '').trim();
 
   return {
-    clientId: Number(client.id),
+    clientId: toClientKey(client.id) as ClientKey,
     onboardingToken: token,
     dnaUrl,
     bookingUrl: resolvedBookingUrl,
@@ -410,7 +423,7 @@ async function findClientByPhone(
 
 async function fetchClientIntakeById(
   supabase: SupabaseClient,
-  clientId: number,
+  clientId: ClientKey,
 ): Promise<ClientIntakeRow | null> {
   const { data, error } = await supabase
     .from('clients')
@@ -423,7 +436,7 @@ async function fetchClientIntakeById(
 
 async function ensureOnboardingTokenOnClient(
   supabase: SupabaseClient,
-  clientId: number,
+  clientId: ClientKey,
   existingToken?: string | null,
 ): Promise<string> {
   const current = String(existingToken ?? '').trim();
@@ -443,7 +456,7 @@ async function ensureOnboardingTokenOnClient(
 async function linkLeadToClient(
   supabase: SupabaseClient,
   leadId: string,
-  clientId: number,
+  clientId: ClientKey,
 ): Promise<void> {
   const { error } = await supabase.from('leads').update({ client_id: clientId }).eq('id', leadId);
   if (error && !/column|schema cache|does not exist/i.test(error.message ?? '')) {
@@ -453,7 +466,7 @@ async function linkLeadToClient(
 
 async function markClientIntakeAutomated(
   supabase: SupabaseClient,
-  clientId: number,
+  clientId: ClientKey,
   salesStage: string = WEBSITE_INTAKE_SALES_STAGE,
 ): Promise<void> {
   const patch: Record<string, unknown> = {
@@ -476,7 +489,7 @@ async function markClientIntakeAutomated(
 async function createClientFromLeadIntake(
   supabase: SupabaseClient,
   lead: Pick<CrmLeadRow, 'full_name' | 'phone_wa' | 'email' | 'referral_code'>,
-): Promise<{ clientId: number; token: string; reusedExisting: boolean }> {
+): Promise<{ clientId: ClientKey; token: string; reusedExisting: boolean }> {
   const { name, phone } = assertUsableLeadClientFields({
     name: lead.full_name,
     phone: lead.phone_wa,
@@ -509,7 +522,7 @@ async function createClientFromLeadIntake(
       existing.id,
       existing.onboarding_token,
     );
-    return { clientId: Number(existing.id), token, reusedExisting: true };
+    return { clientId: toClientKey(existing.id) as ClientKey, token, reusedExisting: true };
   }
 
   const token = generateOnboardingToken();
@@ -564,7 +577,7 @@ async function createClientFromLeadIntake(
         raced.onboarding_token,
       );
       return {
-        clientId: Number(raced.id),
+        clientId: toClientKey(raced.id) as ClientKey,
         token: ensured,
         reusedExisting: true as const,
       };
@@ -581,7 +594,7 @@ async function createClientFromLeadIntake(
 
       const retry = await supabase.from('clients').insert(withoutToken).select('id').single();
       if (!retry.error && retry.data?.id) {
-        const ensured = await ensureOnboardingTokenOnClient(supabase, Number(retry.data.id));
+        const ensured = await ensureOnboardingTokenOnClient(supabase, toClientKey(retry.data.id) as ClientKey);
         await supabase
           .from('client_preferences')
           .insert({ client_id: retry.data.id })
@@ -589,7 +602,7 @@ async function createClientFromLeadIntake(
             if (error) console.warn('[client-intake] client_preferences:', error.message);
           });
         return {
-          clientId: Number(retry.data.id),
+          clientId: toClientKey(retry.data.id) as ClientKey,
           token: ensured,
           reusedExisting: false,
         };
@@ -619,7 +632,7 @@ async function createClientFromLeadIntake(
       if (error) console.warn('[client-intake] client_preferences:', error.message);
     });
 
-  return { clientId: Number(newClient.id), token, reusedExisting: false };
+  return { clientId: toClientKey(newClient.id) as ClientKey, token, reusedExisting: false };
 }
 
 export async function runWebsiteLeadIntakeAutomation(
@@ -693,7 +706,7 @@ export async function runWebsiteLeadIntakeAutomation(
 
 export async function markDnaLinkSent(
   supabase: SupabaseClient,
-  clientId: number,
+  clientId: ClientKey,
 ): Promise<void> {
   const { error } = await supabase
     .from('clients')
@@ -712,19 +725,24 @@ export async function enrichLeadsWithIntake(
   if (!leads.length) return [];
 
   const phones = [...new Set(leads.map((l) => l.phone_wa.trim()).filter(Boolean))];
-  const leadClientIds = leads
-    .map((l) => (l as CrmLeadWithIntake).client_id)
-    .filter((id): id is number => id != null && Number.isFinite(Number(id)));
+  /**
+   * مفتاح نصّي لرقم العميل — رقم العميل ممكن يكون UUID.
+   * (كان Number(uuid) = NaN، فكل العملاء بـ UUID يتشاركون نفس المفتاح وينربط الطلب بعميل غلط)
+   */
+  const idKey = (v: unknown): string => String(v ?? '').trim();
+  const leadClientIds = [
+    ...new Set(leads.map((l) => idKey((l as CrmLeadWithIntake).client_id)).filter(Boolean)),
+  ];
 
   const clientsByPhone = new Map<string, ClientIntakeRow>();
-  const clientsById = new Map<number, ClientIntakeRow>();
+  const clientsById = new Map<string, ClientIntakeRow>();
 
   if (phones.length) {
     const res = await supabase.from('clients').select(CLIENT_INTAKE_SELECT).in('phone_wa', phones);
     if (!res.error && res.data) {
       for (const row of res.data as ClientIntakeRow[]) {
         if (row.phone_wa) clientsByPhone.set(row.phone_wa.trim(), row);
-        clientsById.set(Number(row.id), row);
+        if (idKey(row.id)) clientsById.set(idKey(row.id), row);
       }
     }
   }
@@ -734,8 +752,10 @@ export async function enrichLeadsWithIntake(
     const res = await supabase.from('clients').select(CLIENT_INTAKE_SELECT).in('id', missingIds);
     if (!res.error && res.data) {
       for (const row of res.data as ClientIntakeRow[]) {
-        clientsById.set(Number(row.id), row);
-        if (row.phone_wa) clientsByPhone.set(row.phone_wa.trim(), row);
+        if (idKey(row.id)) clientsById.set(idKey(row.id), row);
+        if (row.phone_wa && !clientsByPhone.has(row.phone_wa.trim())) {
+          clientsByPhone.set(row.phone_wa.trim(), row);
+        }
       }
     }
   }
@@ -746,8 +766,9 @@ export async function enrichLeadsWithIntake(
   return leads.map((lead) => {
     const withClientId = lead as CrmLeadWithIntake;
     const client =
-      (withClientId.client_id != null ? clientsById.get(Number(withClientId.client_id)) : null) ??
-      clientsByPhone.get(lead.phone_wa.trim()) ??
+      (idKey(withClientId.client_id) ? clientsById.get(idKey(withClientId.client_id)) : null) ??
+      // بالجوال فقط لما الطلب مو مربوط بعميل — الطلب المربوط ما يتغيّر عميله
+      (idKey(withClientId.client_id) ? null : clientsByPhone.get(lead.phone_wa.trim())) ??
       null;
 
     if (!client) {
@@ -773,7 +794,7 @@ export async function enrichLeadsWithIntake(
 /** يُستدعى عند إنشاء عميل يدوياً من الطلب — يضمن رابط DNA دون إعادة الأتمتة الكاملة */
 export async function provisionIntakeForExistingClient(
   supabase: SupabaseClient,
-  clientId: number,
+  clientId: ClientKey,
   lead: Pick<CrmLeadRow, 'id' | 'full_name' | 'phone_wa'>,
   options?: { origin?: string; booking_url?: string },
 ): Promise<ClientIntakeAutomationResult | null> {
@@ -814,8 +835,8 @@ export async function runQuoteAcceptedIntakeAutomation(
   },
   options?: { origin?: string; booking_url?: string },
 ): Promise<ClientIntakeAutomationResult | null> {
-  const clientId = Number(input.clientId);
-  if (!Number.isFinite(clientId) || clientId <= 0) return null;
+  const clientId = toClientKey(input.clientId);
+  if (clientId == null) return null;
 
   const phone = input.phoneWa.trim();
 
