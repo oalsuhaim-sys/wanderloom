@@ -477,22 +477,21 @@ export default function CRMQuotationsPage() {
 
         <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse text-right text-xs">
+            <table className="w-full min-w-[620px] border-collapse text-right text-xs">
               <thead className="border-b border-slate-200 bg-[#F8F5EE]/60 font-bold text-slate-500">
                 <tr>
-                  <th className="p-4">الرقم</th>
-                  <th className="p-4">العميل</th>
-                  <th className="p-4">المبلغ</th>
-                  <th className="p-4">الحالة</th>
-                  <th className="p-4">التواريخ</th>
-                  <th className="p-4 text-center">إجراءات</th>
+                  <th className="px-3 py-3">العميل</th>
+                  <th className="px-3 py-3">المبلغ</th>
+                  <th className="px-3 py-3">الحالة</th>
+                  <th className="px-3 py-3">التواريخ</th>
+                  <th className="px-3 py-3 text-center">إجراءات</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={5}
                       className="px-3 py-10 text-center text-sm text-slate-400 dark:text-slate-500"
                     >
                       لا توجد عروض أسعار بعد.
@@ -605,22 +604,21 @@ export default function CRMQuotationsPage() {
                         key={quoteId || `quotation-${row.title}-${row.created_at}`}
                         className="border-b border-slate-100 font-medium text-slate-800 transition-colors hover:bg-slate-50/80"
                       >
-                        <td className="whitespace-nowrap p-4 align-middle">
-                          <span className="font-mono font-bold text-slate-400">
+                        <td className="px-3 py-3 align-middle">
+                          <span className="block font-bold text-slate-900">
+                            {clientLabel || 'عميل غير مسجل'}
+                          </span>
+                          <span className="block text-[11px] text-slate-400">
+                            {destinations && destinations !== '—'
+                              ? destinations.replace(/\b[a-z_]+:/gi, '')
+                              : '—'}
+                          </span>
+                          <span className="block font-mono text-[10px] font-bold text-slate-300" dir="ltr">
                             {quoteDisplayId(quoteId)}
                           </span>
                         </td>
 
-                        <td className="p-4 align-middle">
-                          <span className="block font-bold text-slate-900">
-                            {clientLabel || 'عميل غير مسجل'}
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            {destinations && destinations !== '—' ? destinations : '—'}
-                          </span>
-                        </td>
-
-                        <td className="whitespace-nowrap p-4 align-middle">
+                        <td className="whitespace-nowrap px-3 py-3 align-middle">
                           {total > 0 ? (
                             <span className="font-mono font-bold text-slate-900" dir="ltr">
                               {total.toLocaleString('en-US')} ر.س
@@ -630,25 +628,25 @@ export default function CRMQuotationsPage() {
                           )}
                         </td>
 
-                        <td className="whitespace-nowrap p-4 align-middle">
+                        <td className="whitespace-nowrap px-3 py-3 align-middle">
                           <span className={quotationStatusBadgeClass(row.status)}>
                             {QUOTATION_STATUS_LABEL[row.status] || 'بانتظار العميل'}
                           </span>
                         </td>
 
-                        <td className="whitespace-nowrap p-4 align-middle">
-                          <span className="font-mono text-[11px] text-slate-500">
+                        <td className="px-3 py-3 align-middle">
+                          <span className="block max-w-[8.5rem] font-mono text-[11px] leading-5 text-slate-500">
                             {formatTravelDateRange(row.start_date, row.end_date)}
                           </span>
                         </td>
 
-                        <td className="relative whitespace-nowrap p-4 text-center align-middle">
-                          <div className="flex items-center justify-center gap-2">
+                        <td className="relative whitespace-nowrap px-3 py-3 text-center align-middle">
+                          <div className="flex items-center justify-center gap-1.5">
                             {quoteId ? (
                               <Link
                                 href={`/crm/quotations/edit/${quoteId}`}
                                 title="تعديل العرض"
-                                className="rounded-xl bg-[#111827] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800"
+                                className="rounded-xl bg-[#111827] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800"
                               >
                                 تعديل
                               </Link>
