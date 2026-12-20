@@ -629,6 +629,7 @@ export function InteractiveBrochureEditor({
                         </div>
                       </div>
                     ) : cityHotels.length > 0 ? (
+                      <div>
                       <select
                         value={hotel.name ?? ''}
                         onChange={(e) => {
@@ -654,6 +655,16 @@ export function InteractiveBrochureEditor({
                           <option value={NEW_HOTEL_VALUE}>＋ إضافة فندق جديد…</option>
                         ) : null}
                       </select>
+                      {onAddHotelPlace && hotel.city ? (
+                        <button
+                          type="button"
+                          onClick={() => openNewHotel(hotel.id)}
+                          className="mx-2 mb-1.5 inline-flex items-center gap-1 rounded-md border border-[#C5A059]/50 px-2 py-0.5 text-[11px] font-bold text-[#8a6d2f] hover:bg-[#C5A059]/10"
+                        >
+                          ＋ فندق جديد للقاعدة
+                        </button>
+                      ) : null}
+                      </div>
                     ) : (
                       <div className="flex items-center">
                         <input
