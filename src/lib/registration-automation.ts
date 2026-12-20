@@ -27,7 +27,7 @@ export type RegistrationAutomationResult = {
 };
 
 async function insertTeamNotifications(input: {
-  clientId: number | null;
+  clientId: number | string | null;
   leadId: string;
   clientName: string;
 }): Promise<number> {

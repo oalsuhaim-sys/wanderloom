@@ -51,7 +51,7 @@ export type CrmLeadRow = {
   /** Raw DB value — use `normalizeLeadStatus()` from `@/lib/lead-status` */
   status?: string | null;
   referral_code?: string | null;
-  client_id?: number | null;
+  client_id?: number | string | null;
   interview_date?: string | null;
   interview_time?: string | null;
   /** Optional aliases used by some VIP / individual Cal.com writes */

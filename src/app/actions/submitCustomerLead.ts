@@ -27,7 +27,7 @@ export type CustomerLeadState = {
   message?: string;
   /** Zero-Wait onboarding — present when the request + client profile were created */
   leadId?: string;
-  clientId?: number | null;
+  clientId?: number | string | null;
   /** Absolute DNA link (NEXT_PUBLIC_SITE_URL) — what staff / WhatsApp share */
   dnaUrl?: string | null;
   /** Host-independent path (/welcome/{clientId}) — what the success screen redirects to */
@@ -151,14 +151,14 @@ function parseRegistrationBirthDate(raw: unknown): string | null {
 /** Write birth_date (+ derived age) onto clients for the matching phone / client id. */
 async function syncClientsBirthDateColumn(
   admin: SupabaseClient,
-  opts: { phoneWa: string; clientId?: number | null; birthDate: string; age: number },
+  opts: { phoneWa: string; clientId?: number | string | null; birthDate: string; age: number },
 ): Promise<void> {
   const patch: Record<string, unknown> = {
     birth_date: opts.birthDate,
     age: opts.age,
   };
 
-  if (opts.clientId != null && Number.isFinite(Number(opts.clientId))) {
+  if (opts.clientId != null && String(opts.clientId).trim()) {
     const { error } = await admin.from('clients').update(patch).eq('id', opts.clientId);
     if (error && !/column|schema cache|does not exist|age|birth_date/i.test(error.message ?? '')) {
       console.warn('[submitCustomerLead] clients.birth_date by id:', error.message);
@@ -590,7 +590,7 @@ export async function submitCustomerLead(formData: FormData): Promise<CustomerLe
       }
     });
 
-    let intakeResult: { clientId: number; dnaUrl: string } | null = null;
+    let intakeResult: { clientId: number | string; dnaUrl: string } | null = null;
 
     try {
       const siteOrigin =
@@ -689,7 +689,7 @@ export async function submitCustomerLead(formData: FormData): Promise<CustomerLe
 }
 
 export type EnsureLeadClientActionResult =
-  | { ok: true; clientId: number; reusedExisting: boolean }
+  | { ok: true; clientId: number | string; reusedExisting: boolean }
   | { ok: false; error: string };
 
 /** يُنشئ/يربط عميلاً لطلب leads — Smart recognition by phone_wa (returning customers) */
