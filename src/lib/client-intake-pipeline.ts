@@ -712,19 +712,24 @@ export async function enrichLeadsWithIntake(
   if (!leads.length) return [];
 
   const phones = [...new Set(leads.map((l) => l.phone_wa.trim()).filter(Boolean))];
-  const leadClientIds = leads
-    .map((l) => (l as CrmLeadWithIntake).client_id)
-    .filter((id): id is number => id != null && Number.isFinite(Number(id)));
+  /**
+   * مفتاح نصّي لرقم العميل — رقم العميل ممكن يكون UUID.
+   * (كان Number(uuid) = NaN، فكل العملاء بـ UUID يتشاركون نفس المفتاح وينربط الطلب بعميل غلط)
+   */
+  const idKey = (v: unknown): string => String(v ?? '').trim();
+  const leadClientIds = [
+    ...new Set(leads.map((l) => idKey((l as CrmLeadWithIntake).client_id)).filter(Boolean)),
+  ];
 
   const clientsByPhone = new Map<string, ClientIntakeRow>();
-  const clientsById = new Map<number, ClientIntakeRow>();
+  const clientsById = new Map<string, ClientIntakeRow>();
 
   if (phones.length) {
     const res = await supabase.from('clients').select(CLIENT_INTAKE_SELECT).in('phone_wa', phones);
     if (!res.error && res.data) {
       for (const row of res.data as ClientIntakeRow[]) {
         if (row.phone_wa) clientsByPhone.set(row.phone_wa.trim(), row);
-        clientsById.set(Number(row.id), row);
+        if (idKey(row.id)) clientsById.set(idKey(row.id), row);
       }
     }
   }
@@ -734,8 +739,10 @@ export async function enrichLeadsWithIntake(
     const res = await supabase.from('clients').select(CLIENT_INTAKE_SELECT).in('id', missingIds);
     if (!res.error && res.data) {
       for (const row of res.data as ClientIntakeRow[]) {
-        clientsById.set(Number(row.id), row);
-        if (row.phone_wa) clientsByPhone.set(row.phone_wa.trim(), row);
+        if (idKey(row.id)) clientsById.set(idKey(row.id), row);
+        if (row.phone_wa && !clientsByPhone.has(row.phone_wa.trim())) {
+          clientsByPhone.set(row.phone_wa.trim(), row);
+        }
       }
     }
   }
@@ -746,8 +753,9 @@ export async function enrichLeadsWithIntake(
   return leads.map((lead) => {
     const withClientId = lead as CrmLeadWithIntake;
     const client =
-      (withClientId.client_id != null ? clientsById.get(Number(withClientId.client_id)) : null) ??
-      clientsByPhone.get(lead.phone_wa.trim()) ??
+      (idKey(withClientId.client_id) ? clientsById.get(idKey(withClientId.client_id)) : null) ??
+      // بالجوال فقط لما الطلب مو مربوط بعميل — الطلب المربوط ما يتغيّر عميله
+      (idKey(withClientId.client_id) ? null : clientsByPhone.get(lead.phone_wa.trim())) ??
       null;
 
     if (!client) {
