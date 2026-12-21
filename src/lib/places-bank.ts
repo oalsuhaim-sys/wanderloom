@@ -534,6 +534,8 @@ function resolvePlacesBankCountryMeta(countryLabel: string): { id: string; label
  */
 export async function getPlacesBankDestinations(
   client: SupabaseClient,
+  /** عميل لقراءة جدول الدول (الخادم يمرّر عميل الخدمة لأن صلاحيات القراءة العامة ممكن تمنعه) */
+  countriesClient: SupabaseClient = client,
 ): Promise<PlacesBankDestinations> {
   const map = new Map<string, Set<string>>();
   const pageSize = 1000;
@@ -562,7 +564,7 @@ export async function getPlacesBankDestinations(
     if (data.length < pageSize) break;
   }
 
-  const approved = await fetchApprovedCountries(client);
+  const approved = await fetchApprovedCountries(countriesClient);
   if (approved) return applyApprovedCountries(map, approved);
 
   // Every curated destination (TRIP_DESTINATIONS) is always selectable — with its main cities —
