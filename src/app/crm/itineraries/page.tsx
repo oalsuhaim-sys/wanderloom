@@ -72,8 +72,6 @@ function itineraryThemeTags(r: {
   if (/عائلي|عائلة|family/i.test(title)) tags.push('عائلي')
   if (/honeymoon|شهر\s*عسل|رومان/i.test(title)) tags.push('رومانسي')
   if (/group|مجموعة|جماع/i.test(title)) tags.push('جماعي')
-  const st = String(r.status ?? '').trim()
-  if (st) tags.push(st)
   return [...new Set(tags)].slice(0, 4)
 }
 
@@ -528,14 +526,13 @@ export default function CRMItinerariesPage() {
               className={CRM_INPUT}
             />
           </div>
-          <div className="w-full sm:w-auto sm:min-w-[12rem]">
-            <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <Filter className="h-3.5 w-3.5" aria-hidden /> الحالة
-            </div>
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:min-w-[12rem]">
+            <Filter className="h-4 w-4 shrink-0 text-slate-500 dark:text-[#D4AF37]/80" aria-hidden />
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
               className={CRM_INPUT}
+              aria-label="الحالة"
             >
               {STATUS_FILTER.map((s) => (
                 <option key={s.value} value={s.value}>
