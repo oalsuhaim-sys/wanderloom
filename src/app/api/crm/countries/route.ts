@@ -22,7 +22,8 @@ type CountryInput = {
   is_active?: unknown;
 };
 
-const SELECT = 'id, name_ar, name_en, flag, sort_order, is_active, cities';
+// * عشان يشتغل مع جدول الدول الموجود حتى لو ناقصه عمود
+const SELECT = '*';
 
 function cleanText(value: unknown, max = 80): string {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -58,12 +59,14 @@ async function guard(request: NextRequest) {
 }
 
 function dbError(message: string) {
-  const missing = /relation .*countries.* does not exist|column .*cities.* does not exist|could not find/i.test(message);
+  const missing = /relation .*countries.* does not exist|column .*does not exist|could not find/i.test(message);
   return NextResponse.json(
     {
       ok: false,
       error: missing
-        ? 'جدول الدول غير جاهز — نفّذ supabase/sql/countries_cities.sql في Supabase.'
+        ? /cities/i.test(message)
+          ? 'جدول الدول ما فيه عمود المدن — نفّذ في Supabase: alter table public.countries add column if not exists cities jsonb not null default \'[]\'::jsonb;'
+          : 'جدول الدول غير موجود في قاعدة البيانات.'
         : `تعذر حفظ الدولة: ${message}`,
     },
     { status: missing ? 503 : 500 },
@@ -74,7 +77,7 @@ export async function GET(request: NextRequest) {
   const g = await guard(request);
   if ('error' in g) return g.error;
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('countries').select(SELECT).order('sort_order').order('name_ar');
+  const { data, error } = await admin.from('countries').select(SELECT).order('sort_order');
   if (error) return dbError(error.message);
   return NextResponse.json({ ok: true, countries: data ?? [] });
 }
@@ -111,11 +114,12 @@ export async function POST(request: NextRequest) {
     .insert({
       id,
       name_ar,
-      name_en,
       flag: cleanText(body.flag, 16),
-      cities: cleanCities(body.cities),
       sort_order,
       is_active: true,
+      // الأعمدة الاختيارية تنرسل بس لو فيها قيمة (الجدول الموجود ممكن ما فيه name_en/cities)
+      ...(name_en ? { name_en } : {}),
+      ...(cleanCities(body.cities).length ? { cities: cleanCities(body.cities) } : {}),
     })
     .select(SELECT)
     .single();
@@ -130,7 +134,7 @@ export async function PATCH(request: NextRequest) {
   const id = cleanText(body.id, 64);
   if (!id) return NextResponse.json({ ok: false, error: 'الدولة غير محددة.' }, { status: 400 });
 
-  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const patch: Record<string, unknown> = {};
   if (body.name_ar !== undefined) {
     const name_ar = cleanText(body.name_ar);
     if (!name_ar) return NextResponse.json({ ok: false, error: 'اسم الدولة بالعربي مطلوب.' }, { status: 400 });
@@ -140,6 +144,7 @@ export async function PATCH(request: NextRequest) {
   if (body.flag !== undefined) patch.flag = cleanText(body.flag, 16);
   if (body.cities !== undefined) patch.cities = cleanCities(body.cities);
   if (body.is_active !== undefined) patch.is_active = Boolean(body.is_active);
+  if (!Object.keys(patch).length) return NextResponse.json({ ok: false, error: 'لا يوجد تعديل.' }, { status: 400 });
 
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('countries').update(patch).eq('id', id).select(SELECT).maybeSingle();

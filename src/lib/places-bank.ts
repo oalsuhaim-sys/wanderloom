@@ -418,7 +418,14 @@ function placesLabelKeys(label: string): string[] {
 function citiesFromRow(row: ApprovedCountryRow): string[] {
   const raw = row.cities;
   const list = Array.isArray(raw) ? raw : [];
-  return list.map((c) => String(c ?? '').trim()).filter(Boolean);
+  const own = list.map((c) => String(c ?? '').trim()).filter(Boolean);
+  if (own.length) return own;
+  // الجدول بدون مدن (أو بدون عمود cities) → مدن الدولة المعروفة من القائمة الثابتة
+  const id = String(row.id ?? '').trim();
+  const known =
+    TRIP_DESTINATIONS.find((c) => c.id === (id === 'south_korea' ? 'korea' : id)) ??
+    TRIP_DESTINATIONS.find((c) => c.labelAr === row.name_ar);
+  return known ? known.cities.map((c) => c.labelAr) : [];
 }
 
 /**
@@ -479,7 +486,8 @@ export function applyApprovedCountries(
 async function fetchApprovedCountries(client: SupabaseClient): Promise<ApprovedCountryRow[] | null> {
   const { data, error } = await client
     .from('countries')
-    .select('id, name_ar, name_en, cities, sort_order')
+    // * عشان يشتغل مع جدول الدول الموجود حتى لو ما فيه عمود cities أو name_en
+    .select('*')
     .eq('is_active', true);
   if (error) {
     console.warn('[getPlacesBankDestinations] countries table unavailable:', error.message);
