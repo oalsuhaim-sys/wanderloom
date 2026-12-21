@@ -8,6 +8,7 @@ import {
   Pencil,
   Trash2,
   ExternalLink,
+  Globe2,
 } from 'lucide-react'
 import { usePlacesBankDestinations } from '@/hooks/usePlacesBankDestinations'
 import { supabase } from '@/lib/supabase'
@@ -16,6 +17,7 @@ import {
   PLACES_BANK_CATEGORIES,
 } from '@/lib/places-bank'
 import PlacesCsvUploader from './_components/PlacesCsvUploader'
+import CountriesManagerModal from './_components/CountriesManagerModal'
 import EditPlaceModal from './_components/EditPlaceModal'
 
 const categoryOptions = [
@@ -38,8 +40,10 @@ export default function VaultPage() {
     countries,
     citiesForCountry,
     citiesForCountries,
+    unapproved: unapprovedCountries,
     reload: reloadDestinations,
   } = usePlacesBankDestinations()
+  const [countriesOpen, setCountriesOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [filterCountry, setFilterCountry] = useState('')
   const [filterCity, setFilterCity] = useState('')
@@ -288,6 +292,19 @@ export default function VaultPage() {
           />
           <button
             type="button"
+            onClick={() => setCountriesOpen(true)}
+            className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-700 shadow-sm transition-all hover:border-[#C59B4B]"
+          >
+            <Globe2 className="h-4 w-4 text-[#C59B4B]" aria-hidden />
+            <span>إدارة الدول</span>
+            {unapprovedCountries.length ? (
+              <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800">
+                {unapprovedCountries.length}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
             onClick={() => void fillMissingMapLinks()}
             disabled={Boolean(fillingLinks)}
             title="يضيف رابط Google Maps لكل مكان بدون رابط في الدولة/المدينة المختارة"
@@ -305,6 +322,15 @@ export default function VaultPage() {
           <p className="text-xs text-slate-500">{total} مكان · مستكشف موارد فاخر</p>
         </div>
       </header>
+
+      {countriesOpen ? (
+        <CountriesManagerModal
+          open
+          onClose={() => setCountriesOpen(false)}
+          unapproved={unapprovedCountries}
+          onChanged={() => void reloadDestinations(true)}
+        />
+      ) : null}
 
       <div className="grid grid-cols-1 gap-3 rounded-3xl border border-slate-200 bg-white p-4 text-xs shadow-sm md:grid-cols-4">
         <input

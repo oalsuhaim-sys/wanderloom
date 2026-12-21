@@ -11,8 +11,10 @@ const EMPTY: PlacesBankDestinations = {
   citiesByCountry: {},
 };
 
-async function fetchDestinations(): Promise<PlacesBankDestinations> {
-  const res = await fetch('/api/places-bank/destinations', {
+async function fetchDestinations(fresh = false): Promise<PlacesBankDestinations> {
+  // fresh: يتجاوز كاش الـ CDN (بعد إضافة/تعديل دولة)
+  const url = fresh ? `/api/places-bank/destinations?t=${Date.now()}` : '/api/places-bank/destinations';
+  const res = await fetch(url, {
     method: 'GET',
     headers: { Accept: 'application/json' },
     cache: 'no-store',
@@ -25,6 +27,8 @@ async function fetchDestinations(): Promise<PlacesBankDestinations> {
       json.citiesByCountry && typeof json.citiesByCountry === 'object'
         ? json.citiesByCountry
         : {},
+    unapproved: Array.isArray(json.unapproved) ? json.unapproved : [],
+    source: json.source,
   };
 }
 
@@ -34,11 +38,11 @@ export function usePlacesBankDestinations() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (fresh = false) => {
     setLoading(true);
     setError(null);
     try {
-      const next = await fetchDestinations();
+      const next = await fetchDestinations(fresh);
       setData(next);
     } catch (err) {
       console.warn('[usePlacesBankDestinations]', err);
@@ -82,6 +86,8 @@ export function usePlacesBankDestinations() {
   return {
     countries: data.countries,
     citiesByCountry: data.citiesByCountry,
+    unapproved: data.unapproved ?? [],
+    source: data.source,
     tripDestinations,
     citiesForCountry,
     citiesForCountries,
