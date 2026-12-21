@@ -43,7 +43,8 @@ import {
 } from '@/lib/itinerary-builder-model'
 import { duplicateItineraryAction } from '@/app/actions/itineraryDuplicateActions'
 import { getClientAccessToken } from '@/lib/crm-session-token'
-import { CRM_CARD_GRID, CRM_FILTER_BAR, CRM_INPUT, crmStatusBadgeClass } from '@/lib/crm-luxury-ui'
+import { CRM_FILTER_BAR, CRM_INPUT, crmStatusBadgeClass } from '@/lib/crm-luxury-ui'
+import { RowActionsMenu, type MenuItem } from '@/app/crm/_components/RowActionsMenu'
 import { subscribeCrmRealtimeRefresh } from '@/lib/crm-realtime-events'
 import { useRouter } from 'next/navigation'
 
@@ -60,8 +61,6 @@ const BTN_SECONDARY =
   'flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-200 active:bg-slate-300 disabled:cursor-not-allowed disabled:opacity-50'
 const BTN_PRIMARY =
   'flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#D4AF37] px-3 py-2 text-xs font-bold text-black shadow-sm transition-all hover:bg-[#B8952B] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50'
-const BTN_DELETE =
-  'flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-600 shadow-sm transition-all hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50'
 
 function itineraryThemeTags(r: {
   title: string | null
@@ -554,7 +553,7 @@ export default function CRMItinerariesPage() {
           لا توجد مسارات.
         </div>
       ) : (
-        <div className={`crm-stagger ${CRM_CARD_GRID}`}>
+        <div className="crm-stagger grid grid-cols-1 gap-4 md:grid-cols-2">
           {filtered.map((r) => {
             const clientName =
               String(r.customer_name ?? '').trim() || r?.clients?.name || '—'
@@ -571,149 +570,156 @@ export default function CRMItinerariesPage() {
             const bypassUnlocked = parseBypass24hLock(r.bypass_24h_lock)
             const tags = itineraryThemeTags(r)
 
+            const menuItems: MenuItem[] = [
+              {
+                id: 'status',
+                label: st === 'archived' ? 'تفعيل المسار' : 'إيقاف المسار',
+                icon: <Power className="h-4 w-4" aria-hidden />,
+                onClick: () => toggleStatus(r),
+                disabled: busy,
+              },
+              {
+                id: 'bypass',
+                label: bypassUnlocked ? 'قفل المسار' : 'فتح المسار',
+                icon: bypassUnlocked ? (
+                  <Lock className="h-4 w-4" aria-hidden />
+                ) : (
+                  <Unlock className="h-4 w-4" aria-hidden />
+                ),
+                onClick: () => void toggleBypassLock(r),
+                disabled: busy || bypassBusy,
+              },
+              {
+                id: 'duplicate',
+                label: 'نسخ المسار',
+                icon: <CopyPlus className="h-4 w-4" aria-hidden />,
+                onClick: () => void duplicateItinerary(r),
+                disabled: busy || duplicatingId === r.id,
+              },
+              {
+                id: 'pin',
+                label: 'نسخ PIN',
+                icon: <Copy className="h-4 w-4" aria-hidden />,
+                onClick: () => void copyPasscode(pc),
+                disabled: !pc,
+              },
+              {
+                id: 'portal',
+                label: 'البوابة',
+                icon: <ExternalLink className="h-4 w-4" aria-hidden />,
+                href: '/portal',
+                external: true,
+              },
+              {
+                id: 'delete',
+                label: 'حذف',
+                icon: <Trash2 className="h-4 w-4" aria-hidden />,
+                onClick: () => void deleteItinerary(r),
+                danger: true,
+                disabled: busy,
+              },
+            ]
+            const previewHref = portalSlug
+              ? buildItineraryPortalPath({
+                  itinerarySlug: portalSlug,
+                  clientId: r.client_id,
+                  itineraryId: r.id,
+                })
+              : ''
+
             return (
               <article
                 key={r.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg dark:border-slate-200 dark:bg-slate-50"
+                className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-300 hover:shadow-md dark:border-slate-200 dark:bg-slate-50"
               >
-                <div className="flex h-32 items-end rounded-t-xl bg-gradient-to-r from-slate-800 to-slate-900 p-4 dark:from-[#1A2421] dark:to-[#22302C]">
-                  <div className="flex items-center gap-2 text-slate-800">
-                    <Route className="h-5 w-5 text-[#D4AF37]" aria-hidden />
-                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${crmStatusBadgeClass(st)}`}>
-                      {st || 'active'}
-                    </span>
+                <div className="flex items-start gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[#D4AF37]">
+                    <Route className="h-5 w-5" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="line-clamp-2 text-base font-bold leading-6 text-slate-900 dark:text-slate-800">
+                        {r.title || 'بدون عنوان'}
+                      </h2>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${crmStatusBadgeClass(st)}`}
+                      >
+                        {st === 'archived' ? 'موقوف' : st === 'active' ? 'نشط' : st}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-medium text-slate-500">
+                      {clientName} · خبير: {expertName}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-400" dir="rtl">
+                      {dayCount > 0 ? `${dayCount} يوم` : 'المدة غير محددة'}
+                      {' · '}
+                      <span dir="ltr">{r.dates || 'بدون تواريخ'}</span>
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex flex-1 flex-col gap-3 p-5">
-                  <h2 className="line-clamp-2 text-lg font-bold text-slate-900 dark:text-slate-800">
-                    {r.title || 'بدون عنوان'}
-                  </h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-500">
-                    {dayCount > 0 ? `${dayCount} يوم` : 'المدة غير محددة'}
-                    {' · '}
-                    {r.dates || 'بدون تواريخ'}
-                  </p>
-                  <p className="text-xs font-medium text-slate-500">
-                    {clientName} · خبير: {expertName}
-                  </p>
-
+                {tags.length || pc ? (
                   <div className="flex flex-wrap gap-1.5">
                     {tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700 dark:bg-slate-50 dark:text-slate-600"
+                        className="rounded-full bg-slate-50 px-2.5 py-0.5 text-[11px] text-slate-600 ring-1 ring-slate-100"
                       >
                         {tag}
                       </span>
                     ))}
                     {pc ? (
-                      <span className="rounded-md bg-slate-50 px-2 py-1 font-mono text-xs text-slate-600 dark:bg-slate-50 dark:text-slate-600">
+                      <span className="rounded-full bg-slate-50 px-2.5 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-slate-100">
                         PIN {pc}
                       </span>
                     ) : null}
                   </div>
+                ) : null}
 
-                  <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-3">
-                    <Link href={`/crm/itineraries/${r.id}/edit`} className={BTN_PRIMARY}>
-                      <Pencil className="h-3.5 w-3.5" aria-hidden />
-                      تعديل
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => shareWhatsApp(r)}
-                      disabled={busy || !pc}
-                      className={BTN_SECONDARY}
-                      title="مشاركة واتساب"
+                <div className="mt-auto flex items-center gap-2 border-t border-slate-100 pt-3">
+                  <Link
+                    href={`/crm/itineraries/${r.id}/edit`}
+                    className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-800 transition hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
+                    تعديل المسار
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => shareWhatsApp(r)}
+                    disabled={busy || !pc}
+                    title="مشاركة واتساب"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-40"
+                  >
+                    <MessageCircle className="h-4 w-4" aria-hidden />
+                    <span className="sr-only">واتساب</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyPortalLink(r)}
+                    disabled={busy || !portalSlug}
+                    title="نسخ رابط العميل"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <Copy className="h-4 w-4" aria-hidden />
+                    <span className="sr-only">رابط</span>
+                  </button>
+                  {previewHref ? (
+                    <a
+                      href={previewHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="معاينة كما يراها العميل"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-                      واتساب
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void copyPortalLink(r)}
-                      disabled={busy || !portalSlug}
-                      className={BTN_SECONDARY}
-                    >
-                      <Copy className="h-3.5 w-3.5" aria-hidden />
-                      رابط
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleStatus(r)}
-                      disabled={busy}
-                      className={BTN_SECONDARY}
-                    >
-                      <Power className="h-3.5 w-3.5" aria-hidden />
-                      {st === 'archived' ? 'تفعيل' : 'إيقاف'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void toggleBypassLock(r)}
-                      disabled={busy || bypassBusy}
-                      className={BTN_SECONDARY}
-                      title={bypassUnlocked ? 'قفل المسار' : 'فتح المسار'}
-                    >
-                      {bypassBusy ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                      ) : bypassUnlocked ? (
-                        <Lock className="h-3.5 w-3.5" aria-hidden />
-                      ) : (
-                        <Unlock className="h-3.5 w-3.5" aria-hidden />
-                      )}
-                      {bypassUnlocked ? 'قفل' : 'فتح'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void duplicateItinerary(r)}
-                      disabled={busy || duplicatingId === r.id}
-                      className={BTN_SECONDARY}
-                    >
-                      {duplicatingId === r.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                      ) : (
-                        <CopyPlus className="h-3.5 w-3.5" aria-hidden />
-                      )}
-                      نسخ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void copyPasscode(pc)}
-                      disabled={!pc}
-                      className={BTN_SECONDARY}
-                    >
-                      <Copy className="h-3.5 w-3.5" aria-hidden />
-                      PIN
-                    </button>
-                    <a href="/portal" target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                      بوابة
+                      <Link2 className="h-4 w-4" aria-hidden />
+                      <span className="sr-only">معاينة</span>
                     </a>
-                    {portalSlug ? (
-                      <a
-                        href={buildItineraryPortalPath({
-                          itinerarySlug: portalSlug,
-                          clientId: r.client_id,
-                          itineraryId: r.id,
-                        })}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={BTN_SECONDARY}
-                      >
-                        <Link2 className="h-3.5 w-3.5" aria-hidden />
-                        معاينة
-                      </a>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => void deleteItinerary(r)}
-                      disabled={busy}
-                      className={BTN_DELETE}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                      حذف
-                    </button>
-                  </div>
+                  ) : null}
+                  <RowActionsMenu
+                    items={menuItems}
+                    busy={bypassBusy || duplicatingId === r.id}
+                  />
                 </div>
               </article>
             )
