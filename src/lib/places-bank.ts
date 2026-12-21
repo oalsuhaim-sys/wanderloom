@@ -381,7 +381,113 @@ export async function fetchPlacesBankPage(
 export type PlacesBankDestinations = {
   countries: string[];
   citiesByCountry: Record<string, string[]>;
+  /** دول فيها أماكن في البنك لكنها مو في قائمة الدول المعتمدة (مخفية من القوائم) */
+  unapproved?: { label: string; cities: string[] }[];
+  /** countries = جدول الدول المعتمدة · static = القائمة الثابتة (الجدول غير متاح) */
+  source?: 'countries' | 'static';
 };
+
+/** صف من جدول الدول المعتمدة (countries) */
+export type ApprovedCountryRow = {
+  id: string;
+  name_ar: string;
+  name_en?: string | null;
+  cities?: unknown;
+  sort_order?: number | null;
+};
+
+function approvedCountryKeys(row: ApprovedCountryRow): string[] {
+  const id = String(row.id ?? '').trim();
+  const keys = [
+    id === 'south_korea' ? 'korea' : id,
+    canonicalTripCountryId(row.name_ar, row.name_en, id) ?? '',
+    normalizeGeoToken(row.name_ar),
+    normalizeGeoToken(String(row.name_en ?? '')),
+  ];
+  return keys.filter(Boolean);
+}
+
+function placesLabelKeys(label: string): string[] {
+  return [
+    resolvePlacesBankCountryMeta(label).id,
+    canonicalTripCountryId(label) ?? '',
+    normalizeGeoToken(label),
+  ].filter(Boolean);
+}
+
+function citiesFromRow(row: ApprovedCountryRow): string[] {
+  const raw = row.cities;
+  const list = Array.isArray(raw) ? raw : [];
+  return list.map((c) => String(c ?? '').trim()).filter(Boolean);
+}
+
+/**
+ * القائمة المعتمدة هي المرجع: كل دولة معتمدة تظهر (بمدنها + مدن البنك)،
+ * ودول البنك غير المعتمدة تنخفي وتنرجع في `unapproved`.
+ * دولة لها أماكن تحتفظ باسمها كما هو في البنك (عشان فلترة الأماكن تشتغل).
+ */
+export function applyApprovedCountries(
+  placesMap: Map<string, Set<string>>,
+  approved: ApprovedCountryRow[],
+): PlacesBankDestinations {
+  const rowByKey = new Map<string, ApprovedCountryRow>();
+  for (const row of approved) {
+    for (const key of approvedCountryKeys(row)) {
+      if (!rowByKey.has(key)) rowByKey.set(key, row);
+    }
+  }
+
+  const out = new Map<string, Set<string>>();
+  const matchedRows = new Set<ApprovedCountryRow>();
+  const unapproved: { label: string; cities: string[] }[] = [];
+
+  for (const [label, cities] of placesMap) {
+    const row = placesLabelKeys(label)
+      .map((key) => rowByKey.get(key))
+      .find(Boolean);
+    if (!row) {
+      unapproved.push({ label, cities: [...cities].sort((a, b) => a.localeCompare(b, 'ar')) });
+      continue;
+    }
+    matchedRows.add(row);
+    const merged = new Set(cities);
+    for (const city of citiesFromRow(row)) merged.add(city);
+    out.set(label, merged);
+  }
+
+  for (const row of approved) {
+    if (matchedRows.has(row)) continue;
+    const label = String(row.name_ar ?? '').trim();
+    if (!label || out.has(label)) continue;
+    out.set(label, new Set(citiesFromRow(row)));
+  }
+
+  const countries = [...out.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
+  const citiesByCountry: Record<string, string[]> = {};
+  for (const country of countries) {
+    citiesByCountry[country] = [...(out.get(country) ?? [])].sort((a, b) => a.localeCompare(b, 'ar'));
+  }
+  return {
+    countries,
+    citiesByCountry,
+    unapproved: unapproved.sort((a, b) => a.label.localeCompare(b.label, 'ar')),
+    source: 'countries',
+  };
+}
+
+/** يقرأ الدول المعتمدة النشطة — null لو الجدول/العمود غير موجود أو فاضي (نرجع للقائمة الثابتة) */
+async function fetchApprovedCountries(client: SupabaseClient): Promise<ApprovedCountryRow[] | null> {
+  const { data, error } = await client
+    .from('countries')
+    .select('id, name_ar, name_en, cities, sort_order')
+    .eq('is_active', true);
+  if (error) {
+    console.warn('[getPlacesBankDestinations] countries table unavailable:', error.message);
+    return null;
+  }
+  const rows = (data ?? []) as ApprovedCountryRow[];
+  return rows.length ? rows : null;
+}
 
 const EMPTY_PLACES_BANK_DESTINATIONS: PlacesBankDestinations = {
   countries: [],
@@ -448,6 +554,9 @@ export async function getPlacesBankDestinations(
     if (data.length < pageSize) break;
   }
 
+  const approved = await fetchApprovedCountries(client);
+  if (approved) return applyApprovedCountries(map, approved);
+
   // Every curated destination (TRIP_DESTINATIONS) is always selectable — with its main cities —
   // even before the bank has places for it (e.g. a newly added country). Countries the bank already
   // has keep their bank cities only, so no duplicate city spellings appear.
@@ -471,7 +580,7 @@ export async function getPlacesBankDestinations(
   }
 
   return countries.length
-    ? { countries, citiesByCountry }
+    ? { countries, citiesByCountry, source: 'static' }
     : EMPTY_PLACES_BANK_DESTINATIONS;
 }
 
