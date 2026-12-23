@@ -8,6 +8,13 @@ create table if not exists public.proposal_templates (
   updated_at timestamptz not null default now()
 );
 
+-- جدول قديم بأعمدة ناقصة: نكمّلها (آمن لإعادة التشغيل)
+alter table public.proposal_templates add column if not exists title text;
+alter table public.proposal_templates add column if not exists destination text;
+alter table public.proposal_templates add column if not exists content jsonb not null default '{}'::jsonb;
+alter table public.proposal_templates add column if not exists created_at timestamptz not null default now();
+alter table public.proposal_templates add column if not exists updated_at timestamptz not null default now();
+
 create index if not exists proposal_templates_created_at_idx
   on public.proposal_templates (created_at desc);
 
@@ -43,3 +50,7 @@ create policy "proposal_templates_delete_authenticated"
   on public.proposal_templates for delete
   to authenticated
   using (true);
+
+grant select, insert, update, delete on public.proposal_templates to authenticated;
+
+notify pgrst, 'reload schema';
