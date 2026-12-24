@@ -176,6 +176,8 @@ type ClientQuoteContext = {
   leadId: string | null;
   /** فندق حدده العميل بنفسه في الطلب (+ نوع الغرفة) */
   preferredHotel: PreferredHotel | null;
+  /** اسم صاحب الطلب كما سجّله */
+  leadName: string;
 };
 
 const EMPTY_CLIENT_CONTEXT_ARRAYS = {
@@ -339,7 +341,7 @@ async function fetchLeadRowSafe(
 ): Promise<Record<string, unknown> | null> {
   if (!supabase) return null;
   const leadSelect =
-    'id, full_name, destinations, travel_date, travel_days, travelers_count, interests, food_preferences, accommodation_type, created_at';
+    'id, full_name, phone_wa, destinations, travel_date, travel_days, travelers_count, interests, food_preferences, accommodation_type, created_at';
   const leadSelectWithClient = `${leadSelect}, client_id`;
 
   try {
@@ -351,7 +353,14 @@ async function fetchLeadRowSafe(
           .select(leadSelectWithClient)
           .eq('id', leadIdPreferred)
           .maybeSingle();
-        if (!byId.error && byId.data) return byId.data as Record<string, unknown>;
+        if (!byId.error && byId.data) {
+          const row = byId.data as Record<string, unknown>;
+          // الطلب يخص هذا العميل؟ (مو مربوط، أو نفس العميل، أو نفس الجوال) — وإلا لا نعرض بيانات شخص ثاني
+          const linked = String(row.client_id ?? '').trim();
+          const samePhone =
+            Boolean(phoneKey(phone)) && phoneKey(String(row.phone_wa ?? '')) === phoneKey(phone);
+          if (!linked || linked === String(selectedClientId).trim() || samePhone) return row;
+        }
       } catch (err) {
         console.warn('[QuoteBuilder] lead by id caught:', err);
       }
@@ -482,6 +491,7 @@ async function fetchClientQuoteContext(
       targetTrip,
       leadId: leadRow?.id != null ? String(leadRow.id) : null,
       preferredHotel: parsePreferredHotel(leadRow?.accommodation_type),
+      leadName: String(leadRow?.full_name ?? '').trim(),
     };
   } catch (err) {
     console.error('[QuoteBuilder] Safely caught client context fetch:', err);
@@ -857,7 +867,7 @@ export function QuoteBuilderForm({
   prefillFromLead = false,
   initialLeadId = '',
   initialClientId = '',
-  lockClientFromDna = false,
+  lockClientFromDna: lockClientFromDnaProp = false,
   initialClientName = '',
   initialTripTitle = '',
   initialDestination = '',
@@ -922,6 +932,9 @@ export function QuoteBuilderForm({
     createEmptyHotelOption(),
   ]);
   const quoteLoadedRef = useRef(false);
+  /** الطلب مربوط بعميل غلط (أو مو مربوط) → نفك القفل ويختار الخبير العميل */
+  const [leadLinkUnlocked, setLeadLinkUnlocked] = useState(false);
+  const lockClientFromDna = lockClientFromDnaProp && !leadLinkUnlocked;
   const preferredHotelAppliedRef = useRef('');
   const [transportOptions, setTransportOptions] = useState<QuotationTransportOption[]>([
     createEmptyTransportOption(),
@@ -1843,6 +1856,61 @@ export function QuoteBuilderForm({
     isEditMode,
     prefillFromLead,
   ]);
+
+  // «إنشاء عرض سعر» من لوحة الطلبات: صاحب الطلب هو المرجع. لو رقم العميل في الرابط (أو المربوط
+  // بالطلب) لشخص جواله غير جوال الطلب — ربط قديم غلط — نستخدم عميل الطلب الصحيح بالجوال.
+  useEffect(() => {
+    if (isEditMode || !prefillFromLead || !initialLeadId || loadingClients || !supabase) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data, error: leadErr } = await supabase
+          .from('leads')
+          .select('id, full_name, phone_wa, client_id')
+          .eq('id', initialLeadId)
+          .maybeSingle();
+        if (cancelled || leadErr || !data) return;
+        const lead = data as { full_name?: unknown; phone_wa?: unknown; client_id?: unknown };
+        const leadPhone = phoneKey(String(lead.phone_wa ?? ''));
+        const phoneOk = (c: ClientOption | undefined) =>
+          Boolean(c) && (!leadPhone || !phoneKey(c!.phone_wa) || phoneKey(c!.phone_wa) === leadPhone);
+        const fromUrl = normalizeClientId(initialClientId);
+        const linked = normalizeClientId(lead.client_id);
+        const urlClient = fromUrl ? clients.find((c) => c.id === fromUrl) : undefined;
+        const linkedClient = linked ? clients.find((c) => c.id === linked) : undefined;
+        const byPhone = leadPhone ? clients.find((c) => phoneKey(c.phone_wa) === leadPhone) : undefined;
+
+        let resolved = '';
+        if (urlClient && phoneOk(urlClient)) resolved = urlClient.id;
+        else if (linkedClient && phoneOk(linkedClient)) resolved = linkedClient.id;
+        else if (byPhone) resolved = byPhone.id;
+        else if (fromUrl && !urlClient) resolved = fromUrl; // عميل خارج القائمة — نبقيه كما هو
+
+        if (resolved && resolved === fromUrl) return;
+        const leadName = String(lead.full_name ?? '').trim() || 'صاحب الطلب';
+        if (resolved) {
+          lockedClientIdRef.current = resolved;
+          pendingClientId.current = resolved;
+          setClientId(resolved);
+          if (fromUrl) toast(`تم تصحيح العميل حسب جوال طلب ${leadName}.`, { icon: 'ℹ️' });
+        } else {
+          lockedClientIdRef.current = '';
+          pendingClientId.current = '';
+          setLeadLinkUnlocked(true);
+          setClientId('');
+          toast(`طلب ${leadName} غير مربوط بعميل صحيح — اختر العميل من القائمة.`, {
+            icon: '⚠️',
+            duration: 8000,
+          });
+        }
+      } catch (err) {
+        console.warn('[QuoteBuilder] lead owner check:', err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clients, initialClientId, initialLeadId, isEditMode, loadingClients, prefillFromLead]);
 
   useEffect(() => {
     if (!lockClientFromDna || !initialClientId || loadingClients) return;
@@ -2804,7 +2872,9 @@ export function QuoteBuilderForm({
 
         {clientContext ? (
           <div className="rounded-xl border border-[#2D3F3A]/50 bg-[#22302C]/60 px-3 py-2 text-[11px] font-semibold text-slate-300">
-            <span className="text-[#D4AF37]">طلب الرحلة:</span>{' '}
+            <span className="text-[#D4AF37]">
+              طلب الرحلة{clientContext.leadName ? ` (${clientContext.leadName})` : ''}:
+            </span>{' '}
             {(clientContext.destinations ?? []).length
               ? joinDestinationsSafe(clientContext.destinations)
               : clientContext.targetTrip || '—'}
