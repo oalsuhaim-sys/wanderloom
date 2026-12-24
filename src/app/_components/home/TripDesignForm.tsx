@@ -190,6 +190,8 @@ function PreferenceWithOther({
   onOtherTextChange,
   otherPlaceholder,
   children,
+  extraPill,
+  after,
 }: {
   label: string;
   otherLabel: string;
@@ -200,6 +202,10 @@ function PreferenceWithOther({
   onOtherTextChange: (value: string) => void;
   otherPlaceholder: string;
   children: ReactNode;
+  /** زر إضافي بعد «أخرى» (مثل: أعرف فندقاً معيّناً) */
+  extraPill?: ReactNode;
+  /** حقول تظهر تحت المجموعة */
+  after?: ReactNode;
 }) {
   return (
     <div className={QUESTION_BLOCK}>
@@ -215,6 +221,7 @@ function PreferenceWithOther({
           />
           {otherLabel}
         </label>
+        {extraPill}
       </div>
       {otherSelected ? (
         <input
@@ -226,6 +233,7 @@ function PreferenceWithOther({
           placeholder={otherPlaceholder}
         />
       ) : null}
+      {after}
     </div>
   );
 }
@@ -269,6 +277,8 @@ const STATE_FIELDS = new Set([
   'interests_other',
   'food_prefs_other',
   'lodging_prefs_other',
+  'preferred_hotel',
+  'preferred_room_type',
   'ref_code',
   'referral_code',
 ]);
@@ -285,6 +295,9 @@ type DraftState = {
   foodOtherText: string;
   lodgingOther: boolean;
   lodgingOtherText: string;
+  knownHotel?: boolean;
+  knownHotelName?: string;
+  knownHotelRoom?: string;
   birthDate: string;
   fullPhone: string;
 };
@@ -431,6 +444,9 @@ function TripDesignFormInner() {
   const [foodOtherText, setFoodOtherText] = useState('');
   const [lodgingOther, setLodgingOther] = useState(false);
   const [lodgingOtherText, setLodgingOtherText] = useState('');
+  const [knownHotel, setKnownHotel] = useState(false);
+  const [knownHotelName, setKnownHotelName] = useState('');
+  const [knownHotelRoom, setKnownHotelRoom] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [formData, setFormData] = useState({ birth_date: '' });
   const [fullPhone, setFullPhone] = useState('');
@@ -470,6 +486,9 @@ function TripDesignFormInner() {
     setFoodOtherText(d.foodOtherText ?? '');
     setLodgingOther(Boolean(d.lodgingOther));
     setLodgingOtherText(d.lodgingOtherText ?? '');
+    setKnownHotel(Boolean(d.knownHotel));
+    setKnownHotelName(d.knownHotelName ?? '');
+    setKnownHotelRoom(d.knownHotelRoom ?? '');
     setFormData({ birth_date: d.birthDate ?? '' });
     if (d.fullPhone) {
       setFullPhone(d.fullPhone);
@@ -543,6 +562,9 @@ function TripDesignFormInner() {
       foodOtherText,
       lodgingOther,
       lodgingOtherText,
+      knownHotel,
+      knownHotelName,
+      knownHotelRoom,
       birthDate: formData.birth_date,
       fullPhone,
     },
@@ -587,6 +609,9 @@ function TripDesignFormInner() {
     foodOtherText,
     lodgingOther,
     lodgingOtherText,
+    knownHotel,
+    knownHotelName,
+    knownHotelRoom,
     formData.birth_date,
     fullPhone,
   ]);
@@ -613,6 +638,9 @@ function TripDesignFormInner() {
     setFoodOtherText('');
     setLodgingOther(false);
     setLodgingOtherText('');
+    setKnownHotel(false);
+    setKnownHotelName('');
+    setKnownHotelRoom('');
     setFullPhone('');
     setIsPhoneValid(false);
     setStep(0);
@@ -856,6 +884,12 @@ function TripDesignFormInner() {
     if (lodgingOther) {
       fd.append('lodging_prefs', 'other');
       if (lodgingOtherText.trim()) fd.set('lodging_prefs_other', lodgingOtherText.trim());
+    }
+    fd.delete('preferred_hotel');
+    fd.delete('preferred_room_type');
+    if (knownHotel && knownHotelName.trim()) {
+      fd.set('preferred_hotel', knownHotelName.trim());
+      if (knownHotelRoom.trim()) fd.set('preferred_room_type', knownHotelRoom.trim());
     }
     const ref = normalizeAffiliateRef(referralCode) || normalizeAffiliateRef(fd.get('ref_code') as string) || normalizeAffiliateRef(fd.get('referral_code') as string);
     if (ref) fd.set('ref_code', ref);
@@ -1354,6 +1388,51 @@ function TripDesignFormInner() {
                 otherText={lodgingOtherText}
                 onOtherTextChange={setLodgingOtherText}
                 otherPlaceholder={t.ui.lodgingOtherPh}
+                extraPill={
+                  <label className={`${PILL_BASE} ${knownHotel ? PILL_ON : PILL_OFF}`}>
+                    <input
+                      type="checkbox"
+                      checked={knownHotel}
+                      onChange={(e) => setKnownHotel(e.target.checked)}
+                      className="sr-only"
+                    />
+                    {f.lodgingKnownHotel}
+                  </label>
+                }
+                after={
+                  knownHotel ? (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className={FIELD_LABEL} htmlFor="preferred-hotel">{f.knownHotelName}</label>
+                        <input
+                          id="preferred-hotel"
+                          type="text"
+                          name="preferred_hotel"
+                          value={knownHotelName}
+                          onChange={(e) => setKnownHotelName(e.target.value)}
+                          maxLength={120}
+                          autoComplete="off"
+                          className={INPUT_CLASS}
+                          placeholder={f.knownHotelNamePh}
+                        />
+                      </div>
+                      <div>
+                        <label className={FIELD_LABEL} htmlFor="preferred-room-type">{f.knownHotelRoom}</label>
+                        <input
+                          id="preferred-room-type"
+                          type="text"
+                          name="preferred_room_type"
+                          value={knownHotelRoom}
+                          onChange={(e) => setKnownHotelRoom(e.target.value)}
+                          maxLength={120}
+                          autoComplete="off"
+                          className={INPUT_CLASS}
+                          placeholder={f.knownHotelRoomPh}
+                        />
+                      </div>
+                    </div>
+                  ) : null
+                }
               >
                 <CheckboxPill name="lodging_prefs" value="boutique" label={f.lodgingBoutique} />
                 <CheckboxPill name="lodging_prefs" value="star4" label={f.lodging4} />

@@ -47,6 +47,14 @@ import {
 } from '@/lib/crm-leads';
 import { translateLeadData, translateLeadList } from '@/lib/lead-data-localization';
 import { instantDnaStage, instantDnaStageLabel, type InstantDnaStage } from '@/lib/instant-dna-status';
+import { parsePreferredHotel, withoutPreferredHotel } from '@/lib/preferred-hotel';
+
+/** «Radisson Blu · غرفة: ديلوكس» — الفندق اللي حدده العميل بنفسه */
+function preferredHotelLine(values: unknown): string | null {
+  const p = parsePreferredHotel(values);
+  if (!p) return null;
+  return p.room ? `${p.hotel} · غرفة: ${p.room}` : p.hotel;
+}
 
 type NewLeadsInboxProps = {
   leads: CrmLeadWithIntake[];
@@ -148,8 +156,11 @@ function buildLeadRequestWhatsAppMessage(lead: CrmLeadWithIntake): string {
     ),
     formatLeadDetailLine(
       'الإقامة',
-      lead.accommodation_type?.length ? translateLeadList(lead.accommodation_type) : null,
+      withoutPreferredHotel(lead.accommodation_type).length
+        ? translateLeadList(withoutPreferredHotel(lead.accommodation_type))
+        : null,
     ),
+    formatLeadDetailLine('الفندق المطلوب', preferredHotelLine(lead.accommodation_type)),
     formatLeadDetailLine('كود الإحالة', lead.referral_code),
     formatLeadDetailLine(
       'نوع النموذج',
@@ -502,8 +513,11 @@ function LeadDetailModal({
             {lead.food_preferences?.length ? (
               <DetailRow label="الطعام" value={translateLeadList(lead.food_preferences)} />
             ) : null}
-            {lead.accommodation_type?.length ? (
-              <DetailRow label="الإقامة" value={translateLeadList(lead.accommodation_type)} />
+            {withoutPreferredHotel(lead.accommodation_type).length ? (
+              <DetailRow label="الإقامة" value={translateLeadList(withoutPreferredHotel(lead.accommodation_type))} />
+            ) : null}
+            {preferredHotelLine(lead.accommodation_type) ? (
+              <DetailRow label="الفندق المطلوب" value={preferredHotelLine(lead.accommodation_type) ?? ''} />
             ) : null}
             <DetailRow label="الأفكار الختامية" value={lead.final_thoughts} />
           </div>
