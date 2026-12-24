@@ -14,7 +14,9 @@ import {
   type QuotationHotelPlace,
   type QuotationHotelProposal,
 } from '@/lib/crm-quotations';
+import { applyPreferredHotelToOptions, parsePreferredHotel } from '@/lib/preferred-hotel';
 import {
+  createEmptyHotelOption,
   serializeActivityOptionsForSave,
   serializeHotelOptionsForSave,
   serializeItineraryDaysForSave,
@@ -437,6 +439,14 @@ export async function generateDnaProposalAction(input: {
       nightsByDestination,
     });
 
+    // فندق حدده العميل بنفسه في الطلب → أول خيار في الفنادق مع نوع الغرفة
+    draft.hotelOptions = applyPreferredHotelToOptions(
+      draft.hotelOptions,
+      parsePreferredHotel(lead?.accommodation_type),
+      { destinations: draft.destinations, hotelBank },
+    );
+    if (!draft.hotelOptions.length) draft.hotelOptions = [createEmptyHotelOption()];
+
     // Rebuilding: keep prices the expert already entered for hotels / activities that are still there.
     if (existingRow) {
       const key = (name: unknown, city?: unknown) =>
@@ -713,6 +723,12 @@ export async function generateClaudeProposalAction(input: {
       claude: claudeResult.payload,
       hotelBank,
     });
+    draft.hotelOptions = applyPreferredHotelToOptions(
+      draft.hotelOptions,
+      parsePreferredHotel(lead?.accommodation_type),
+      { destinations: draft.destinations, hotelBank },
+    );
+    if (!draft.hotelOptions.length) draft.hotelOptions = [createEmptyHotelOption()];
 
     let quoteId: string | null = null;
     if (leadId) {

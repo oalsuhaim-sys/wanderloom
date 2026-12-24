@@ -106,6 +106,7 @@ import {
 } from '@/lib/interactive-quotation';
 import { type InvoiceRow } from '@/lib/crm-invoices';
 import { LEAD_SOURCE_OPTIONS, LEAD_SOURCE_SELECT_CLASS } from '@/lib/lead-source';
+import { applyPreferredHotelToOptions, parsePreferredHotel, type PreferredHotel } from '@/lib/preferred-hotel';
 import {
   calculateHotelsGroupTotal,
   parseDirectCosts,
@@ -173,6 +174,8 @@ type ClientQuoteContext = {
   dnaActivityLevel: string;
   targetTrip: string;
   leadId: string | null;
+  /** فندق حدده العميل بنفسه في الطلب (+ نوع الغرفة) */
+  preferredHotel: PreferredHotel | null;
 };
 
 const EMPTY_CLIENT_CONTEXT_ARRAYS = {
@@ -478,6 +481,7 @@ async function fetchClientQuoteContext(
       ).trim(),
       targetTrip,
       leadId: leadRow?.id != null ? String(leadRow.id) : null,
+      preferredHotel: parsePreferredHotel(leadRow?.accommodation_type),
     };
   } catch (err) {
     console.error('[QuoteBuilder] Safely caught client context fetch:', err);
@@ -917,6 +921,8 @@ export function QuoteBuilderForm({
   const [hotelOptions, setHotelOptions] = useState<QuotationHotelOption[]>([
     createEmptyHotelOption(),
   ]);
+  const quoteLoadedRef = useRef(false);
+  const preferredHotelAppliedRef = useRef('');
   const [transportOptions, setTransportOptions] = useState<QuotationTransportOption[]>([
     createEmptyTransportOption(),
   ]);
@@ -1268,14 +1274,19 @@ export function QuoteBuilderForm({
       toast.error('لم نجد فنادق مطابقة في البنك لمدن هذه الرحلة.');
       return;
     }
-    setHotelOptions(options);
+    setHotelOptions(
+      applyPreferredHotelToOptions(options, clientContext?.preferredHotel ?? null, {
+        destinations,
+        hotelBank: hotelPlaces,
+      }),
+    );
     const warn = citiesWithoutHotels.length
       ? ` (لا فنادق في البنك لـ: ${citiesWithoutHotels.join('، ')})`
       : '';
     setSuccess(
       `طوبقت الفنادق حسب DNA: ${options.length} خيار في ${citiesMatched} مدينة${warn} — راجع الأسعار قبل الحفظ 🏨`,
     );
-  }, [itineraryDays, hotelPlaces, clientContext?.hotelPreference, startDate]);
+  }, [itineraryDays, hotelPlaces, clientContext?.hotelPreference, clientContext?.preferredHotel, destinations, startDate]);
 
   const handleGenerateFullDnaProposal = useCallback(async () => {
     const cid = normalizeClientId(clientId || initialClientId);
@@ -2025,7 +2036,10 @@ export function QuoteBuilderForm({
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'تعذر تحميل عرض السعر.');
       } finally {
-        if (!cancelled) setLoadingQuote(false);
+        if (!cancelled) {
+          quoteLoadedRef.current = true;
+          setLoadingQuote(false);
+        }
       }
     })();
 
@@ -2033,6 +2047,25 @@ export function QuoteBuilderForm({
       cancelled = true;
     };
   }, [editQuoteId]);
+
+  // فندق حدده العميل في الطلب → يُضاف تلقائياً أول خيار في الفنادق (مرة وحدة، فقط لو ما فيه فنادق)
+  useEffect(() => {
+    const preferred = clientContext?.preferredHotel;
+    if (!preferred?.hotel || loadingQuote) return;
+    if (isEditMode && !quoteLoadedRef.current) return;
+    const key = `${clientContext?.leadId ?? clientContext?.clientId ?? ''}|${preferred.hotel}`;
+    if (preferredHotelAppliedRef.current === key) return;
+    if (hotelOptions.some((h) => String(h.name ?? '').trim())) {
+      preferredHotelAppliedRef.current = key;
+      return;
+    }
+    preferredHotelAppliedRef.current = key;
+    // One-shot sync from the loaded request (guarded by the ref above) — intentional.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHotelOptions(
+      applyPreferredHotelToOptions(hotelOptions, preferred, { destinations, hotelBank: hotelPlaces }),
+    );
+  }, [clientContext, loadingQuote, isEditMode, hotelOptions, destinations, hotelPlaces]);
 
   useEffect(() => {
     const pending = pendingClientId.current;

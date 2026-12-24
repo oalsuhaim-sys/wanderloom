@@ -1,5 +1,6 @@
 'use server';
 
+import { formatPreferredHotelEntry } from '@/lib/preferred-hotel';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 
@@ -346,6 +347,12 @@ export async function submitCustomerLead(formData: FormData): Promise<CustomerLe
       all(formData, 'lodging_prefs'),
       s(formData.get('lodging_prefs_other')),
     );
+    // فندق يعرفه العميل بالاسم (+ نوع الغرفة) — يُحفظ داخل accommodation_type بدون أعمدة جديدة
+    const preferredHotelEntry = formatPreferredHotelEntry(
+      formData.get('preferred_hotel'),
+      formData.get('preferred_room_type'),
+    );
+    if (preferredHotelEntry) accommodation_type.push(preferredHotelEntry);
 
     if (!full_name || !phone_wa) {
       return { ok: false, error: ar.errors.trip.namePhone };

@@ -1,3 +1,4 @@
+import { applyPreferredHotelToOptions, parsePreferredHotel } from '@/lib/preferred-hotel';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { buildClientInsertPayload } from '@/lib/clientsTravelDna';
@@ -373,7 +374,14 @@ export function mapLeadRowToQuotationDraft(
     expert_id: null,
     created_at: String(lead.created_at ?? ''),
     itinerary_days: [createEmptyItineraryDay(1)],
-    hotel_options: [createEmptyHotelOption()],
+    hotel_options: (() => {
+      const withClientHotel = applyPreferredHotelToOptions(
+        [createEmptyHotelOption()],
+        parsePreferredHotel(lead.accommodation_type),
+        { destinations },
+      );
+      return withClientHotel.length ? withClientHotel : [createEmptyHotelOption()];
+    })(),
     transport_options: [createEmptyTransportOption()],
     activity_options: [createEmptyActivityOption()],
     cost_breakdown: [createEmptyCostLine()],
